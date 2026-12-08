@@ -50,7 +50,7 @@ La aplicación funciona sin configuración adicional: vende, emite boletas con f
 - **Seguridad y red:** Helmet con CSP, CORS, límite de peticiones por dispositivo (`X-Device-ID`), JWT (`jsonwebtoken`) y Bcrypt (`bcryptjs`).
 - **Servicios externos:** Google Gemini (lectura de facturas), Open Food Facts (fichas de productos) y un servidor SMTP para el correo.
 - **Infraestructura:** Docker y Docker Compose.
-- **Pruebas:** 403 pruebas unitarias en 33 suites (392 del servidor y 11 de contrato de la interfaz), 278 pruebas de integración en 26 suites (25 ejecutadas y 1 omitida, la de migraciones concurrentes, que necesita PostgreSQL real), 377 pruebas de interfaz en 49 archivos y 119 comprobaciones de extremo a extremo con 4 omitidas a propósito, medidas el 22-11-2026 en una sola corrida. Los 7 escenarios de rendimiento con percentiles se midieron el 16-11-2026.
+- **Pruebas:** 403 pruebas unitarias en 33 suites (392 del servidor y 11 de contrato de la interfaz), 278 pruebas de integración en 26 suites (25 ejecutadas y 1 omitida, la de migraciones concurrentes, que necesita PostgreSQL real) y 409 pruebas de interfaz en 53 archivos, medidas el 01-12-2026, más 119 comprobaciones de extremo a extremo con 4 omitidas a propósito, medidas el 22-11-2026. Los 7 escenarios de rendimiento con percentiles se midieron el 16-11-2026.
 
 ---
 
@@ -117,7 +117,7 @@ Reinstalar sobre la instalación existente conserva la carpeta de datos del usua
 ```bash
 npm run test:unit            # 403 pruebas unitarias del servidor y de contrato (33 suites)
 npm test                     # 278 pruebas de integración (26 suites: 25 ejecutadas y 1 omitida sin PostgreSQL real)
-npm --prefix front-end run test   # 377 pruebas de interfaz (Vitest, 49 archivos)
+npm --prefix front-end run test   # 409 pruebas de interfaz (Vitest, 53 archivos)
 npm run test:e2e:frontend    # 119 comprobaciones de extremo a extremo y 4 omitidas, con el servidor levantado
 npm run test:rendimiento     # 7 escenarios con percentiles, con el servidor levantado
 npm run test:coverage:total  # cobertura del servidor
