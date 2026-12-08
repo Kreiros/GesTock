@@ -126,14 +126,17 @@ LO QUE QUEDA
 
 De mi lado:
 
-    la 1.0.9        Junta tus tres commits del 23-11. Esta construida e
-                    instalada en mi equipo, sin subir ni publicar. Lo que
-                    subas de los puntos 1 a 5 antes de publicarla puede
-                    entrar ahi; tendria que reconstruir el instalador.
-    los README      La version y las cifras de pruebas y tablas en los dos
-                    repositorios.
-    evidencias      Los archivos de la 1.0.9 y el nombre de las
-                    presentaciones de Fase 1 y Fase 2.
+    la 1.0.9        Junta tus tres commits del 23-11. Ya esta subida a los
+                    dos repositorios: trabaja sobre eso, con git pull antes
+                    de empezar. No tiene etiqueta ni release, asi que lo que
+                    subas de los puntos 1 a 5 puede entrar ahi. Cuando este,
+                    reconstruyo el instalador y recien ahi se publica.
+    evidencias      Al dia con la 1.0.9, con los README y los nombres de las
+                    presentaciones de Fase 1 y Fase 2. El enlace de descarga
+                    sigue en la 1.0.8, que es la ultima publicada.
+    los diagramas   El entidad-relacion no muestra correcciones_cierre_caja,
+                    la tabla de la migracion 024. Quedo dicho en el documento
+                    de base de datos.
 
 De tu lado:
 
