@@ -1,0 +1,148 @@
+08-12-2026
+Lo que falta de la interfaz y de la presentacion
+
+
+David, revise tus commits del 23-11 y del 1-12 contra el informe del 22-11.
+Los dos criticos y los cinco de prioridad media estan en el codigo, y tus
+pruebas de interfaz pasan: 409 de 409 en 53 archivos, corridas el 30-11.
+Tambien traje el plan de pruebas y las cuatro carpetas de las evidencias.
+
+Quedan cinco puntos de ese informe que no encontre en el codigo, y la
+presentacion. Van en orden de importancia. No toque tus pantallas.
+
+
+1. LA DEVOLUCION PARCIAL DICE QUE ANULA (se ve en la demo)
+
+    donde           DialogoDevolucion.tsx:173
+    que pasa        El aviso dice que la nota de credito "anula el documento
+                    original". Solo es cierto si una unica devolucion deja
+                    la venta entera sin efecto. En una parcial el servidor
+                    emite "corrige montos" (codigo 3).
+    correccion      Un texto que sirva para los dos casos, por ejemplo: "Se
+                    emite una nota de credito electronica (DTE 61) por lo
+                    devuelto y el stock vuelve al inventario."
+
+
+2. LA DEVOLUCION SIN NOTA DE CREDITO
+
+    donde           DialogoDevolucion.tsx:158 y ventas/types.ts:85
+    que pasa        Si la venta no tiene documento, o la nota falla, el
+                    servidor registra igual la devolucion y responde 200 con
+                    folio_nc en null. La pantalla muestra "Nota de credito
+                    N" sin numero, como si se hubiera emitido.
+    correccion      folio_nc: number | null, y mostrar el numero solo si
+                    viene. El motivo ya llega en message, que se muestra
+                    justo arriba, y tambien en aviso_nota_credito.
+
+
+3. EL ID DE LA VENTA AL COBRAR
+
+    donde           useCobrarVenta.ts, PeticionCheckout en pos/types.ts:75 y
+                    carritoStore.ts
+    que pasa        El servidor no cobra dos veces la misma venta si recibe
+                    venta_id, pero la caja no lo manda. Si se corta la
+                    respuesta y el cajero vuelve a cobrar, para el servidor
+                    es una venta nueva y la tarjeta se puede cobrar otra vez.
+    correccion      Mandar venta_id (un UUID) en POST /pos/checkout, uno por
+                    intento de cobro, guardado con el ticket.
+
+Cuando se conserva y cuando se cambia:
+
+    no llego respuesta          el mismo id
+    409 COBRO_EN_CURSO          el mismo id: esa venta se sigue cobrando
+    402, los demas 409, 400     uno nuevo
+    500 COBRO_DEVUELTO          uno nuevo
+    500 COBRO_SIN_VENTA         no se cobra de nuevo, como ya lo tienes
+    venta lista o ticket nuevo  uno nuevo
+
+Ojo con la segunda fila: en el informe del 22-11 te escribi que despues de
+cualquier 409 usaras un id nuevo. Fue error mio. Con COBRO_EN_CURSO, un id
+nuevo permite justo el cobro doble que se quiere evitar.
+
+Si la venta ya estaba registrada responde 200 con duplicada: true y la venta
+original en data, sin cobrar. Esa es la que va en el comprobante.
+
+
+4. TODO EL HISTORIAL NO ES TODO
+
+    donde           ventas.api.ts:13 y RespuestaTransacciones en
+                    ventas/types.ts:43
+    que pasa        Sin fechas, GET /pos/transactions trae los ultimos 31
+                    dias, o las 100 ventas mas recientes si en ese plazo hay
+                    menos. "Todo el historial" muestra eso y no avisa.
+                    Hoy, semana y mes estan bien.
+    correccion      La respuesta trae total. Si count es menor que total,
+                    avisar cuantas se muestran, o pedir el rango con desde y
+                    hasta (AAAA-MM-DD). El comentario de "ultimas 100" quedo
+                    viejo.
+
+
+5. BOTONES DE ICONO SIN NOMBRE ACCESIBLE
+
+    DialogoDevolucion.tsx:59 y 67           quitar y agregar una unidad
+    FilaItemFactura.tsx:98                  eliminar el item
+    FilaConciliacionTecnica.tsx:106         eliminar el item
+    SeccionUsuarios.tsx:116                 dar de baja
+    TablaProveedoresTecnica.tsx:149         pedido por correo
+
+En los dos ultimos el Tooltip envuelve un span, asi que el nombre queda en el
+span y no en el boton. Los de editar proveedor, que tambien te habia anotado,
+estan bien: el Tooltip les pone el nombre.
+
+
+6. LA PRESENTACION
+
+La revision del 29-11 marco un solo archivo faltante en todo el repositorio:
+
+    carpeta         FASE 3/Evidencias Grupales/
+    nombre exacto   Presentación Final del proyecto.pptx
+
+Son 15 minutos de presentacion y 5 de demostracion, en español.
+
+Si partes de mi borrador de 20 diapositivas, corrige esto:
+
+    diapositiva 16, y      Dicen que un cobro reintentado no cobra dos veces.
+    la respuesta 4 de      En la aplicacion eso es cierto recien cuando este
+    las preguntas          el punto 3. Si no alcanza, hay que sacarlo.
+
+    diapositiva 16         Dice cuatro hallazgos medios de interfaz. Son
+                           cinco, con el de las pantallas que no se
+                           actualizaban.
+
+    diapositivas 4, 5,     Dicen 1.0.8 y nueve versiones. Cambian cuando se
+    17 y 18                publique la 1.0.9.
+
+    diapositiva 17         278 commits en Proyecto_titulo es la cifra de la
+                           revision, al 29-11 y sin merges. Hoy son 287:
+                           conviene ponerle la fecha.
+
+Y dos cosas que ya sacamos del borrador, para que no vuelvan: que el minimarket
+pierde ventas cuando se cae internet, y que tenemos el timbre del SII. Sin el
+certificado y los folios del comercio, las boletas salen con folio provisional
+y no se envian.
+
+
+LO QUE QUEDA
+
+De mi lado:
+
+    la 1.0.9        Junta tus tres commits del 23-11. Esta construida e
+                    instalada en mi equipo, sin subir ni publicar. Lo que
+                    subas de los puntos 1 a 5 antes de publicarla puede
+                    entrar ahi; tendria que reconstruir el instalador.
+    los README      La version y las cifras de pruebas y tablas en los dos
+                    repositorios.
+    evidencias      Los archivos de la 1.0.9 y el nombre de las
+                    presentaciones de Fase 1 y Fase 2.
+
+De tu lado:
+
+    antes de la     Los puntos 1, 2 y 3. El 1 se ve en el paso de la
+    demo            devolucion.
+    si alcanza      Los puntos 4 y 5.
+    la entrega      La presentacion final en la carpeta de Fase 3.
+    el plan de      Pasame tu PLAN_DE_PRUEBAS.md. Los .md de docs no van al
+    pruebas         repositorio y el mio es anterior a tus cambios: si
+                    genero el Word desde el mio, borro lo que agregaste.
+
+Marcelo
