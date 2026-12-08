@@ -116,6 +116,17 @@ Si partes de mi borrador de 20 diapositivas, corrige esto:
                            revision, al 29-11 y sin merges. Hoy son 287:
                            conviene ponerle la fecha.
 
+    diapositiva 5          Dice "con practicas agiles de apoyo". Fue error
+                           mio: Metodologia y la guia 1.5 declaran RUP como
+                           unica metodologia, y el backlog, la Definition of
+                           Done y las retrospectivas como artefactos de RUP
+                           con su nombre de uso comun. La revision nos puso
+                           "Agil (sin marco)" y esa frase le da la razon.
+
+    diapositiva 6          Dice que cada una de las cinco iteraciones tiene
+                           cierre escrito. La quinta tiene evaluacion, pero
+                           sigue abierta segun tu Sprint Backlog.
+
 Y dos cosas que ya sacamos del borrador, para que no vuelvan: que el minimarket
 pierde ventas cuando se cae internet, y que tenemos el timbre del SII. Sin el
 certificado y los folios del comercio, las boletas salen con folio provisional
@@ -144,6 +155,11 @@ De tu lado:
     demo            devolucion.
     si alcanza      Los puntos 4 y 5.
     la entrega      La presentacion final en la carpeta de Fase 3.
+    el Sprint       La tarea de las correcciones de interfaz dice terminada
+    Backlog         e incluye el id de la venta, que es el punto 3 y no esta
+                    en el codigo. O se hace, o se separa como pendiente. Yo
+                    solo cambie ahi el estado de la iteracion 4, que seguia
+                    en curso con sus once tareas terminadas.
     el plan de      Pasame tu PLAN_DE_PRUEBAS.md. Los .md de docs no van al
     pruebas         repositorio y el mio es anterior a tus cambios: si
                     genero el Word desde el mio, borro lo que agregaste.
