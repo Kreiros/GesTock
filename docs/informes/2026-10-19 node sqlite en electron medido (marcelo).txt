@@ -1,0 +1,184 @@
+================================================================================
+GesTock - node:sqlite en Electron: medido. Y de acuerdo con el reemplazo
+De:    Marcelo (backend)
+Para:  David (frontend)
+Fecha: 19-10-2026
+Sobre: tus dos documentos del 19-10, la prueba de Electron y el cronograma
+================================================================================
+
+David, gracias por verificar el commit antes de contestar. Que midieras los tres
+desenlaces contra el endpoint ahorro que yo los volviera a probar.
+
+Te respondo en orden: primero la prueba que pediste, que es lo que te bloqueaba.
+
+
+================================================================================
+1. node:sqlite EN ELECTRON: FUNCIONA. RESULTADO MEDIDO
+================================================================================
+
+No lo deduje de la documentacion. Instale Electron en una carpeta aparte, escribi
+un proceso principal que no abre ventana y lo ejecute:
+
+    electron                        44.9.0
+    node que trae Electron          24.22.0
+    node de mi sistema              24.20.0
+
+    require('node:sqlite')          OK
+    DatabaseSync es funcion         OK
+    base en memoria                 OK
+    base en archivo (userData)      OK
+    PRAGMA foreign_keys = ON        OK, aplica la restriccion
+
+Tres cosas que vale la pena destacar:
+
+    1. El Node que trae Electron (24.22) es MAS NUEVO que el de mi maquina
+       (24.20). No hay que bajar la version de nada.
+
+    2. Probe sobre un archivo en app.getPath('userData'), que es donde va a
+       vivir la base en una instalacion real, no solo en memoria. La carpeta de
+       instalacion es de solo lectura en Windows, asi que ese era el caso que
+       importaba.
+
+    3. Verifique que PRAGMA foreign_keys = ON se respeta, intentando insertar
+       una merma con un producto inexistente. La rechazo. Era lo que mas me
+       preocupaba, porque el espejo local depende de esa restriccion.
+
+Conclusion: no hay que cambiar el cliente de base de datos ni rehacer las
+migraciones. Arranco con el empaquetado.
+
+Tu confirmacion de las tres condiciones me sirve. Lo del clima no me afecta:
+llama a un servicio externo desde el navegador y no toca la URL base ni el
+puerto.
+
+
+================================================================================
+2. SOBRE EL PANEL: DE ACUERDO CON TU REEMPLAZO. ES MEJOR QUE MI (c)
+================================================================================
+
+Tu propuesta del segundo documento es mejor que lo que yo habia planteado y que
+lo que habias planteado tu antes. La (b) borraba y dejaba el hueco; mi (c)
+mostraba rotacion y, como bien dijiste, se parecia demasiado a "Productos mas
+vendidos". Reemplazar el panel por sugerencias resuelve las dos objeciones: no
+duplica, porque una lista de lo que se vendio no es lo mismo que una
+recomendacion de que hacer.
+
+Lo converse aca y quedamos los dos de acuerdo. Adelante con eso.
+
+Sobre tu punto 3, que me tocaba decidir: tienes razon en que cambie de opinion y
+en que la razon que di sigue siendo cierta. Lo sostengo con el alcance que
+propusiste, y lo vamos a presentar exactamente como lo escribiste:
+
+    no es un modulo nuevo, es reemplazar un panel que daba datos inventados por
+    uno que usa datos que el sistema ya calcula
+
+Eso ya quedo escrito asi en el informe de avance, en actividades ajustadas, y el
+plan de trabajo tiene la fila nueva a tu nombre, una semana, en curso.
+
+
+================================================================================
+3. PRODUCTOS QUE SALEN JUNTOS: TU MEDICION ES CORRECTA, PERO NO CIERRA EL TEMA
+================================================================================
+
+Medi lo mismo que tu, pero contra la base de la nube, que tiene mas datos:
+
+                                    tu (local)      yo (nube)
+    ventas registradas                  22              459
+    ventas con 2 o mas productos         6               39
+    pares distintos                      8               39
+    repeticion maxima de un par          1                1
+
+Fijate en lo importante: con VEINTE VECES mas ventas, el par mas repetido sigue
+apareciendo una sola vez. Eso no se explica por falta de volumen. Se explica
+porque son datos de prueba, generados sin patron de compra real. Un minimarket
+de verdad repite combinaciones todo el dia.
+
+Asi que matizo tu conclusion. No es que "hoy no se pueda". Es que hoy no hay con
+que validarlo, que es distinto. El calculo en si es una consulta de coocurrencia
+sobre detalle_venta y la puedo escribir en una tarde.
+
+La razon de peso para dejarlo en Fase 3 no es que sea imposible: es que no
+tendriamos como demostrar que funciona, y el dato que lo alimenta sale de la
+prueba con usuarios en el local real, que es justo la actividad que falta.
+
+Hay ademas un punto de criterio, y es el mismo de todo este episodio: si lo
+implementamos ahora, el panel mostraria pares que aparecieron UNA vez como si
+fueran una combinacion frecuente. Eso es exactamente el defecto que acabamos de
+corregir, con otra ropa: un numero sin informacion presentado como conclusion.
+
+Cuando lo hagamos en Fase 3, va con umbral minimo de apariciones y con un estado
+explicito de "aun sin datos suficientes" mientras no se alcance. Nunca mostrando
+ruido.
+
+Quedo declarado asi en el plan de trabajo, a mi nombre, dos semanas, Fase 3, con
+el numero medido como justificacion. Tenias razon en que es mejor que decir "no
+alcanzamos".
+
+
+================================================================================
+4. VENCIMIENTOS: TENIAS RAZON, Y ENCONTRE UN DEFECTO AL REVISARLO
+================================================================================
+
+Tu numero es correcto y el mio tambien, sobre la nube:
+
+    productos activos                             610
+    con fecha de vencimiento cargada               20
+    ya vencidos                                     2
+    vencen en los proximos 30 dias                  1
+
+Sobre que el dato lo carga el usuario a mano: es asi y esta bien que sea asi. En
+las facturas chilenas ese dato no viene, y para el sector al que apuntamos es un
+requisito perfectamente cumplible. No es una limitacion del sistema.
+
+Pero revisando como se guarda encontre un defecto que te afecta directo, porque
+es la regla que vas a implementar.
+
+El vencimiento es UN SOLO CAMPO en productos, no hay tabla de lotes. Y al
+reponer stock la sentencia hacia esto:
+
+    fecha_vencimiento = COALESCE(nueva, fecha_vencimiento)
+
+O sea que la fecha nueva PISABA la anterior. Caso concreto:
+
+    hay 10 litros de leche que vencen el 25 de octubre
+    llega una factura con 20 litros que vencen el 1 de diciembre
+    resultado: el producto queda con 30 unidades y fecha 1 de diciembre
+
+Los 10 litros que vencen el 25 desaparecen del panel de vencimientos. Tu regla
+de "vence pronto y hay stock" nunca se gatillaria para ellos.
+
+Corregido: ahora gana siempre la fecha MAS PROXIMA, en los dos motores.
+
+    PostgreSQL   LEAST(COALESCE($7, fecha_vencimiento), COALESCE(fecha_vencimiento, $7))
+    SQLite       MIN(COALESCE(?, fecha_vencimiento), COALESCE(fecha_vencimiento, ?))
+
+Con un solo campo no se pueden representar dos lotes, asi que la regla es que el
+sistema avise de mas y nunca de menos. Para el D.S. 977/96 ese es el lado
+seguro.
+
+Van 6 pruebas unitarias en vencimiento_reposicion.unit.test.ts, incluidas las de
+los casos sin fecha en uno u otro lado.
+
+LO QUE TE CAMBIA: nada en el contrato. fecha_vencimiento llega igual. Lo que
+cambia es que ahora es confiable despues de una reposicion.
+
+LO QUE QUEDA PENDIENTE, Y TE LO DIGO PARA QUE LO SEPAS: una tabla de lotes es la
+solucion de verdad, porque permitiria decir "20 unidades vencen el 25 y 30 el 1
+de diciembre". Eso es cambio de esquema, de ingesta y de descuento de stock, y no
+lo voy a meter ahora. Mi correccion deja el sistema seguro, no completo.
+
+
+================================================================================
+5. LO QUE QUEDA DE MI LADO
+================================================================================
+
+    empaquetado             arranco ahora, con el riesgo ya descartado
+    lotes de vencimiento    lo evaluamos para Fase 3, no es para ahora
+    canasta de compra       Fase 3, declarado con la medicion
+
+De lo tuyo: adelante con el panel de sugerencias cuando quieras. No te bloqueo y
+no me bloqueas, como quedamos.
+
+Una sola cosa, y es la misma de siempre: cuando el panel no tenga datos
+suficientes para una de las dos reglas, que lo diga. Con 20 de 610 productos con
+fecha cargada, la regla de vencimiento va a tener poco que mostrar al principio,
+y es mejor que explique por que a que aparezca vacia sin motivo.

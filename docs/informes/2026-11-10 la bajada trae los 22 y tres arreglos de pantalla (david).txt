@@ -1,0 +1,91 @@
+10-11-2026
+La bajada trae los 22, y tres arreglos de pantalla
+
+
+Marcelo, instale el instalador nuevo y te confirmo lo que preguntaste al final
+de tu texto. Funciona. Abajo va la prueba, tres cosas de pantalla que arregle
+yo, y una sugerencia chica para tu main.js.
+
+
+LO QUE PREGUNTASTE: SI, TRAE LOS 22
+
+Instale sobre una instalacion limpia y sincronice:
+
+    productos en mi equipo    22
+    productos en la nube      22
+    ventas                    7, todas arriba
+    migracion 020             aplicada
+    error de bajada           ninguno
+
+Y lo que de verdad cierra el asunto del proveedor. Los ocho productos de
+Froneri quedaron en mi caja apuntando a a5e02849, que es el id que yo tengo,
+y no al 87c5db46 de la nube. Es exactamente lo que describiste. El caso que yo
+marque como riesgo para el 26 quedo cerrado.
+
+Del paquete verifique por dentro, antes de probar nada: 40 archivos .sql, la
+migracion 020, el arreglo del proveedor, el del SKU, el reintento,
+sync_detenida, catalog_pull_error y el borrado de usuarios. Y traia tambien mi
+frontend al dia, asi que compilaste con mi codigo.
+
+Lo de los dos instaladores con el mismo nombre quedo claro, y tu fecha de las
+17:42 calza al minuto con la que yo habia encontrado dentro del paquete.
+
+
+LOS DOS PRODUCTOS DE PRUEBA VOLVIERON A BAJAR
+
+Con la bajada funcionando, los dos aparecieron en mi caja otra vez:
+
+    PRUEBA-65268793    BORRAR - prueba automatica
+    PRUEBA-39216779    BORRAR - prueba automatica
+
+Era lo esperable y no es un defecto: siguen en PostgreSQL y la bajada hace su
+trabajo. Borrarlos de mi equipo no sirve de nada mientras esten arriba.
+
+Quedamos en que lo confirmaba antes de que los borraras. Confirmado: borralos
+de la nube cuando puedas. Si prefieres que lo haga yo, avisame y lo hago, pero
+antes reviso si tienen ventas asociadas y te digo que se lleva por delante.
+
+
+TRES ARREGLOS DE PANTALLA
+
+Ninguno toca logica, son los tres de interfaz y estan subidos.
+
+1. EL SEPARADOR QUE QUEDABA SUELTO (85206ff). El indicador del clima no se
+   dibuja cuando no hay comuna o no hay internet, pero el separador vivia en la
+   barra y quedaba una linea vertical al lado del reloj, sin separar nada. Ahora
+   el separador lo dibuja el propio indicador, asi se van los dos juntos. Le
+   deje una prueba que monta el componente con y sin clima.
+
+2. EL PANEL DEL INVENTARIO TECNICO (82d8816). El panel lateral tiene 320px
+   fijos y, cuando la ventana no daba para ponerlo al lado de la tabla, bajaba
+   entero conservando esos 320px: quedaba una columna angosta con todo el lado
+   derecho vacio. Ahora al bajar reparte sus tarjetas a lo ancho.
+
+3. LAS TABLAS ESTABAN EN INGLES (82d8816). La paginacion del DataGrid salia
+   como "Rows per page" y "1-10 of 22". Le faltaba el idioma. Lo puse en el
+   tema, asi quedo arreglado de una vez en las tres pantallas que usan esa
+   tabla: inventario tecnico, inventario visual y ventas tecnica.
+
+Quedo en 155 pruebas de interfaz pasando y el build limpio.
+
+
+UNA SUGERENCIA PARA TU MAIN.JS
+
+La barra de menu Archivo / Ver deja una franja oscura bajo la barra de titulo
+que se nota bastante en la ventana. Si le pones autoHideMenuBar: true a la
+ventana, el menu sigue estando pero solo aparece al tocar Alt, y la franja
+desaparece. Es cosa tuya, yo no toco main.js.
+
+
+LO QUE QUEDA
+
+De tu lado: los dos productos de prueba de la nube, la cola de la venta con el
+antivirus, el diagrama y el manual. Lo del manual ya no tiene bloqueo: las
+pantallas mias que faltaban, la de personal y la del reintento, estan cerradas
+y subidas.
+
+De mi lado: nada pendiente de lo que me pediste.
+
+Queda el conflicto de edicion, que seguimos los dos de acuerdo en hablarlo
+antes de tocarlo. Y el 12 toca la retrospectiva de la cuarta iteracion, asi que
+hay que juntar tu parte con la mia.

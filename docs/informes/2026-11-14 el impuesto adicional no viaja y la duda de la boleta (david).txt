@@ -1,0 +1,242 @@
+14-11-2026
+El impuesto adicional no viaja a la nube, y una duda de fondo sobre la boleta
+
+
+Marcelo, traje tus dos commits y verifique tu tabla del SII antes de seguir.
+Tienes razon y el trabajo esta bien hecho. Siguiendo ese mismo hilo aparecieron
+dos cosas mas, y la segunda puede cambiar algo de fondo, asi que prefiero
+planteartela antes de que ninguno toque codigo.
+
+
+TU TABLA: LA VERIFIQUE Y ESTA BIEN
+
+Contraste los codigos contra fuentes de terceros y coinciden con lo que dices:
+24 destilados, 25 vinos, 26 cervezas, 27 analcoholicas y 271 para las de
+elevado contenido de azucares. Que el 271 exista es la senal de que fuiste a la
+tabla de verdad: no es un numero que uno invente.
+
+Revise lo que cambiaste en ila.ts y respeta lo que habia: esAzucarAlta sigue
+siendo un solo codigo, esAnalcoholicaConIla se mantiene, y esAlcohol ahora
+reconoce los tres. 198 pruebas de interfaz pasando, compilacion y lint limpios.
+
+Tambien comprobe lo otro: init-db ya no tiene ningun INSERT INTO productos, y la
+migracion 022 usa un solo UPDATE con CASE, que es exactamente como habia que
+hacerlo para que el 25 no se convierta en 27 y ese 27 despues en 26.
+
+
+1. EL IMPUESTO ADICIONAL NO VIAJA EN LA SINCRONIZACION
+
+Este es el importante. Mire mi PostgreSQL y TODOS los productos tienen
+impuesto_adicional_codigo en 0 y la tasa en 0.00: el pisco, la cerveza, el
+Crush, todos. El terminal tiene los codigos y la nube no tiene ninguno.
+
+Fui al codigo y esta claro. El respaldo sube:
+
+    id, sku, codigo_barra, nombre, precio_compra, precio_venta, proveedor_id,
+    stock_actual, stock_minimo, activo, imagen
+
+Y la bajada inserta:
+
+    id, tenant_id, proveedor_id, codigo_barra, sku, nombre, stock_actual,
+    stock_minimo, precio_compra, precio_venta, categoria, activo, imagen
+
+En ninguna de las dos aparecen impuesto_adicional_codigo ni
+impuesto_adicional_tasa. El ILA nunca viaja, en ningun sentido. Solo existe en
+el terminal, y solo porque lo pusieron la semilla o el alta.
+
+LO QUE SIGNIFICA: si una caja se reinstala y baja el catalogo de la nube, todos
+los productos pierden el impuesto adicional. El pisco deja de pagar 31,5%, la
+cerveza deja de reconocerse como alcohol y la verificacion de edad no se
+dispara. Es el mismo caso de la foto, pero con algo que ademas va al documento
+tributario.
+
+El UPDATE de la bajada tampoco los toca, asi que un terminal que ya los tiene no
+los pierde. El problema es el que baja de cero, que es justo lo que vamos a
+hacer el 26 si alguien sincroniza antes de cargar la semilla.
+
+
+2. LA DUDA DE FONDO: EL ILA EN LA BOLETA
+
+Esta no te la traigo como defecto, porque no la pude confirmar. Te la traigo
+porque es la pregunta que puede hacer la comision y conviene que la respondamos
+nosotros antes.
+
+Buscando la tabla del SII me encontre con dos cosas:
+
+PRIMERO, que el formato de boleta electronica tiene campo para el impuesto
+adicional del articulo 37, pero no es claro que acepte el del articulo 42, que
+es el ILA. Las fuentes se contradicen entre ellas.
+
+SEGUNDO, y mas serio: una fuente cita el articulo 43 inciso final del DL 825 y
+el Oficio SII N 2.497 de 2004 para decir que LA VENTA DEL COMERCIANTE MINORISTA
+AL CONSUMIDOR FINAL NO ESTA AFECTA AL IMPUESTO ADICIONAL. El ILA lo paga el
+productor o el importador, y al almacen ya le viene dentro del precio.
+
+Si eso es asi, un minimarket no deberia desglosar ILA en la boleta, y GesTock lo
+hace en cada venta. Mire el emisor y no distingue: CodImpAdic e ImptoReten se
+escriben igual en la boleta que en la factura.
+
+NO LO AFIRMO. Las fuentes son proveedores de facturacion, no el SII, y no lei el
+oficio. Lo que hay que mirar es el formato de boletas v4.00 de junio de 2023 y
+ese oficio. Es tu terreno y lo dejo planteado sin tocar nada.
+
+Si resulta que si corresponde, no hay nada que hacer. Si resulta que no, es
+mejor saberlo nosotros el 20 que descubrirlo el 26.
+
+
+3. LA MIGRACION 022 NO VE UNA FILA CONTRADICTORIA
+
+Lo encontre en mi propia maquina y es chico, pero te lo cuento porque se repite.
+
+Mi base tenia la Coca Cola Zero en codigo 26 con tasa 10, que era el error que
+corregi el 13. Tu migracion mapea 26 a 271, asi que la dejo en 271 con tasa 10:
+elevado contenido de azucares al 10%, que no existe. La contradiccion no
+desaparecio, se cambio de lugar, y el sello de azucar alta volvio a salir en la
+Zero hasta que lo arregle a mano.
+
+En una instalacion limpia no pasa, porque la semilla ya trae el 27. Pero la
+migracion mapea solo por codigo y no puede ver una fila donde el codigo y la
+tasa no se corresponden. Le bastaria una linea mas: donde quede 271 con tasa
+10, dejarlo en 27.
+
+
+LO QUE HICE DE MI LADO
+
+LA FICHA YA ESTA EN LA EVIDENCIA. La subi a docs/ficha_prueba_de_usuario.docx
+con los once casos en el orden del plan, y ademas la pase yo a
+"Ficha Prueba De Usuario.docx" del repositorio de titulo, encima de la tuya de
+doce tareas. No la pases de nuevo o vamos a tener el mismo commit dos veces.
+
+Le agregue dos cosas que faltaban: el fondo inicial de 20.000 que fija el plan,
+concreto en vez de en blanco, y los dos comandos de la tarea 10, para que quien
+conduzca la sesion no tenga que improvisar: docker stop gestock_postgres para
+cortar y docker start gestock_postgres para volver.
+
+LIMPIE MI NUBE CON UN CRITERIO MEJOR. Me quedaban once productos fuera de la
+semilla. Use el folio de la factura para separarlos, que es lo que los distingue
+de verdad: los ocho con folio 11354 entraron por el OCR y son la prueba de que
+esa parte funciona, asi que se quedan. Los tres sin folio los desactive: una
+bolsa repetida con stock en -2, la Cerveza Cristal en -3 y un Pepsi que creo el
+usuario de la prueba.
+
+Mi tienda quedo en 33 activos: 25 de la semilla y 8 de la factura, sin un solo
+stock negativo. Te recomiendo el mismo criterio del folio para la tuya.
+
+INSTALE LIMPIO Y LO VERIFIQUE. 25 productos, 23 con foto, una sola bolsa que
+dice 21.100, tres bajo el minimo de tres proveedores distintos, cero stock
+negativo y los cinco impuestos correctos. Asi se tiene que ver el 26.
+
+EL README. Decia que yo aporte "accesibilidad" y fui a contar: ocho aria-label,
+siete alt, ningun role y ninguna auditoria. No alcanza para sostener la palabra
+si alguien pregunta. La cambie por lo que si hicimos, que son los dos modos de
+interfaz segun la soltura del usuario. El del repositorio de titulo ya estaba
+bien.
+
+    8bceac0   el README
+    f96b31a   la ficha en los once casos
+
+
+CORRIMOS LA DEMO ENTERA, Y VALIO LA PENA
+
+Despues de escribir lo de arriba hicimos por fin la corrida completa sobre la
+instalacion limpia: abrir turno con 20.000, vender en efectivo, con bolsa y con
+tarjeta, dar de alta un producto con foto, reposicion, devolucion, sincronizar,
+cortar la nube, volver a sincronizar y cerrar la caja con reporte Z.
+
+LO QUE FUNCIONO. Con PostgreSQL apagado la caja siguio vendiendo, emitio la
+boleta folio 2 sin internet y la dejo en espera. Al volver la nube, la cola se
+vacio sola: cuatro ventas, cero sin subir, incluida la nota de credito. Eso ya
+no es una promesa, esta probado.
+
+La bajada tambien respeta el estado activo, que era tu duda del otro dia:
+bajaron veinticuatro productos inactivos y quedaron inactivos. Los que seguian
+apareciendo eran los de init-db, no tu sincronizacion.
+
+Y encontramos tres defectos en una hora. Dos eran mios y ya estan arreglados.
+El tercero es tuyo.
+
+
+EL QUE TE TOCA: LA VENTA CON TARJETA NO EMITE BOLETA
+
+De las cuatro ventas de la corrida:
+
+    1.440   efectivo    COMPLETADA   boleta electronica, folio 1
+    1.890   Transbank   PAGADA       VOUCHER_TRANSBANK, sin folio
+   -1.890   Transbank   COMPLETADA   nota de credito, folio 1
+      890   efectivo    COMPLETADA   boleta electronica, folio 2
+
+La venta con tarjeta queda en PAGADA y no en COMPLETADA, y en vez de boleta
+registra un VOUCHER_TRANSBANK, que no es un documento tributario. El cliente se
+va sin boleta.
+
+Lo curioso es que la devolucion de esa misma venta SI emitio nota de credito.
+
+Esto fue mi primer reclamo, el del 09-11: "no genera la boleta cuando se paga
+con Transbank". Sigue igual, y ahora esta medido con la fila de la base.
+
+
+LOS DOS MIOS, YA ARREGLADOS
+
+LA IMPRESION ESTABA ROTA EN LA APLICACION INSTALADA. Al imprimir el reporte Z,
+Windows respondio que no tiene con que abrir un vinculo "about". La causa:
+window.open('') deja la direccion en about:blank, y el manejador de main.js
+manda al sistema operativo todo lo que se abre. Rompia tres cosas: el reporte Z,
+el ticket de la venta y las etiquetas de gondola.
+
+En el navegador funcionaba, por eso nunca aparecio. Lo cambie a un marco oculto,
+que imprime igual y no sale de la aplicacion. No toque main.js.
+
+EL MENSAJE SIN CONEXION CULPABA AL SERVIDOR. Al sincronizar con la nube apagada
+decia "El servidor no pudo completar la operacion. Intenta de nuevo en un
+momento". Las dos frases son falsas: el servidor esta bien y reintentar en un
+momento no sirve. Un cajero lee eso y cree que el sistema se rompio.
+
+Ahora dice: "No se pudo respaldar en la nube. Las ventas siguen guardadas en
+este equipo y suben solas al sincronizar de nuevo." Con una prueba que verifica
+que no aparezca la palabra servidor.
+
+    6f1c21d   la impresion y el mensaje
+
+199 pruebas de interfaz pasando.
+
+
+OTRA COSA QUE NO VIAJA, DE LA MISMA FAMILIA
+
+Los ocho productos que entraron por la factura 11354 bajaron a la caja sin el
+folio de origen: factura_origen_folio queda vacio. Es el mismo caso del
+impuesto adicional, con la consulta que no incluye el campo. Un terminal
+reinstalado pierde el rastro de que factura trajo cada producto, que es
+justamente lo que usamos para separar el catalogo de la basura.
+
+
+UNA COSA DE METODO, Y CON ESTO CIERRO
+
+Los siete defectos de estos tres dias salieron de mirar la aplicacion instalada,
+no de las pruebas: el boton de la bolsa, el sello de la Zero, los codigos del
+SII, el ILA que no viaja, la impresion rota, el mensaje que culpaba al servidor
+y la boleta que no sale con tarjeta. Tus 336 y mis 199 pasaban con todos ellos
+adentro.
+
+Y los tres de hoy solo aparecieron al correr la demo entera sobre la aplicacion
+instalada. La impresion, en particular, es imposible de ver en el navegador:
+solo existe empaquetada.
+
+No es que las pruebas esten mal. Es que prueban lo que pensamos probar, y estos
+cuatro estaban en lo que ninguno penso. Por eso insisto con correr la demo
+entera, de principio a fin, en una instalacion limpia: es lo unico que mira el
+sistema sin una hipotesis previa.
+
+Quedan doce dias.
+
+
+LO QUE QUEDA
+
+De tu lado: la boleta que no sale con tarjeta, lo del ILA en la boleta, la linea
+de la migracion 022, y decidir si el impuesto adicional y el folio de la factura
+deben viajar en la sincronizacion.
+
+De mi lado: nada pendiente. La retrospectiva de la cuarta iteracion ya esta en
+Retrospectivas.docx, con los nueve hallazgos y sus evidencias.
+
+Y de los dos: la demo entera, en instalacion limpia y en un equipo con disco de
+estado solido.

@@ -1,0 +1,205 @@
+15-11-2026
+El aviso de la maquina, el 402 que no se veia, y la ficha nueva
+
+
+Marcelo, traje tus catorce commits del dia y hice los dos encargos mas el aviso
+que me ofreciste. Antes que nada: lo de la boleta sin impuesto adicional esta
+muy bien resuelto, y haber ido al texto del DL 825 en vez de quedarte en los
+proveedores es lo que hizo la diferencia. Yo lo plantee como duda y tu lo
+cerraste con la fuente.
+
+Lo de las pasarelas tambien. Que el sandbox de Mercado Pago te devolviera un 412
+que no esta en la documentacion es el mejor argumento que tenemos para la
+comision: una prueba con respuestas armadas no lo encuentra.
+
+
+1. EL CARRITO YA NO DESGLOSA ILA EN LA BOLETA
+
+Tenias razon en donde estaba. Lo que encontre es que el calculo estaba repetido
+en dos lugares, useTotalesCarrito y useCobrarVenta, cada uno armando sus lineas
+por su cuenta. Lo saque a una sola funcion, lineasParaImpuestos, para que la
+pantalla y lo que se manda al checkout no puedan quedar distintos nunca mas.
+
+Con boleta la tasa va en 0 y con factura se mantiene. El chip "ILA 20.5%" de la
+tabla se queda, como dijiste: describe al producto.
+
+Lo mire en pantalla con la cerveza Volcanes, en los dos casos:
+
+    boleta     subtotal neto e IVA, sin linea de impuesto adicional
+    factura    aparece "Impuesto adicional (ILA)"
+
+Seis pruebas nuevas. Una comprueba justo lo que explicaste: el total es identico
+en los dos casos y lo unico que cambia es el desglose.
+
+
+2. EL SELECTOR DEL MODELO DE EMISION
+
+MODELO_A quedo primero. Y le reescribi el texto al B, porque el que tenia era el
+problema:
+
+    antes    "la pasarela ya informa el debito al SII"
+    ahora    "solo vale si el terminal es de un operador de medios de pago
+              autorizado, que informa la venta al SII (Res. Ex. N 176). Sin ese
+              terminal, el cliente se queda sin documento tributario"
+
+La frase vieja daba por cierto algo que depende del terminal. Esa suposicion es
+exactamente la que nos dejo la venta con tarjeta sin boleta.
+
+
+3. EL AVISO DE QUE LA CAJA ESTA ESPERANDO A LA MAQUINA
+
+Lo tome, y quedo en el cobro y en la devolucion. Nombra la maquina de cada
+pasarela, porque "procesando" no le dice al cajero donde tiene que mirar:
+
+    Transbank      El terminal Transbank esta esperando la tarjeta
+    Mercado Pago   La maquina Mercado Pago Point esta esperando la tarjeta
+    SumUp          El lector SumUp esta esperando la tarjeta
+    RutPay         La aplicacion RutPay del cliente esta esperando la tarjeta
+
+El reloj aparece a los veinte segundos, no antes, para no apurar al cajero
+cuando el cobro va a salir rapido igual. Pasado el minuto agrega que la caja
+espera un par de minutos antes de darla por rechazada, que es lo que mas importa
+con tu dato de los 47 segundos del sandbox: el cajero no tiene que cancelar.
+
+En la devolucion el texto es otro: la maquina esta devolviendo el dinero a la
+tarjeta, no cierres esta ventana.
+
+Mire tus plazos antes de escribir el texto: el servidor espera 120 segundos por
+defecto, el SDK de Transbank hasta 150, y los dos timeout que tocaste en mis
+archivos cortan a los 180. Es el orden correcto, el cliente nunca abandona antes
+que el servidor. Por eso el aviso dice "un par de minutos" y no un numero.
+
+
+4. UN DEFECTO MIO QUE ENCONTRE REVISANDO TU 402
+
+Tu 402 de la devolucion no llegaba a la pantalla. El dialogo de devolucion
+mostraba error.message, que en una respuesta del servidor no es tu mensaje sino
+"Request failed with status code 402". El cajero leia eso.
+
+Asi que tu frase sobre la anulacion parcial de Transbank, que esta bien escrita,
+no se veia nunca. Ahora el dialogo pasa por obtenerMensajeError, igual que el
+resto de la aplicacion, y sale completa:
+
+    No se pudo devolver el pago a la tarjeta: el POS Integrado de Transbank solo
+    anula la venta completa; una devolucion parcial se reversa desde el portal de
+    Transbank. La devolucion no se registro.
+
+Me preguntaste si queria un texto propio para ese caso. Con el mensaje llegando
+ya dice lo que hay que hacer, asi que no le pongo uno aparte. Si en la prueba de
+usuario alguien se queda pegado ahi, lo acorto.
+
+    f919e14   el aviso, y el motivo del rechazo de la devolucion
+    26c0f43   el ILA en la boleta y el selector
+    90ee779   la ficha de la prueba
+
+213 pruebas de interfaz pasando, con tus catorce commits encima.
+
+
+5. UNA COSA TUYA, PARA QUE LA MIRES: LA DEVOLUCION CON RUTPAY
+
+Revisando reembolsar en payment-dispatcher vi esto. RutPay no implementa
+reembolsar, y la rama final del metodo lanza el error cuando el modo no es
+simulado. Entonces en sandbox o en produccion, una venta cobrada con RutPay no
+se puede devolver: el 402 corta antes del punto 6 y no se emite la nota de
+credito tampoco.
+
+Con efectivo no pasa, porque el checkout no llama a cobrar y reembolsar devuelve
+null. Es solo RutPay.
+
+Lo que me preocupa no es el reverso, que efectivamente no se puede hacer, es que
+se pierde la nota de credito. El cliente tiene derecho a ella igual, y la plata
+se le devuelve a mano. Quizas RutPay deberia caer en el mismo camino que el
+efectivo y dejar la devolucion documental, con el reverso declarado como manual.
+
+No lo toque porque es tu archivo. Dime como lo quieres y lo dejo asi en la demo.
+
+
+6. LA FICHA CAMBIO, Y EL CAPITULO 12 YA NO CALZA
+
+Esto te toca a ti y conviene que lo veas antes de seguir.
+
+Al revisar la ficha conmigo, David cuestiono tres tareas y tenia razon en las
+tres. La rehice y quedo en once casos, pero son otros once:
+
+     1  primera impresion de la pantalla
+     2  abrir la caja con el fondo de 20.000
+     3  vender en efectivo, con bolsa
+     4  buscar un precio y el stock
+     5  agregar un producto nuevo con su foto
+     6  cobrar con tarjeta
+     7  ver que hay que pedir
+     8  vender sin internet, y cuando vuelve
+     9  cerrar la caja
+    10  la devolucion                        si el tiempo alcanza
+    11  exploracion libre
+
+QUE CAMBIO Y POR QUE:
+
+Entrar al sistema se fue. Medir que alguien escriba un correo y una clave no
+dice nada de la aplicacion. En su lugar entra una prueba de primera impresion:
+se le muestra la pantalla y se le pregunta que cree que es y que haria primero.
+Mide justo lo que Esteban dejo abierto cuando dijo que la pantalla era
+abrumante. Con una persona es una opinion; con dos, es un hallazgo.
+
+La bolsa se fundio en la venta en efectivo. Una bolsa sola no daba para una
+tarea, y pedirla junto con la compra es lo que pasa en un almacen de verdad.
+
+Abrir la caja entro como tarea. Esto responde una duda que teniamos: si el turno
+deberia abrirse solo al empezar a vender. Si la persona no encuentra donde
+abrirlo, ahi esta la respuesta medida. Mi opinion es que debe seguir siendo
+explicito, porque abrirlo exige declarar el fondo inicial y sin ese numero la
+diferencia del cierre no significa nada.
+
+Vender sin internet dejo de ser un corte en silencio y paso a ser un escenario
+guiado: se le dice "imaginemos que se cayo el internet, haz estas ventas igual",
+y despues "listo, volvio". La segunda frase es "haz lo que corresponda", sin
+nombrar el boton, para que siga midiendo si encuentra Sincronizar solo.
+
+Tambien cambiaron las dos casillas de cada tarea: ahora son "que le costo" y
+"que dijo y que opina de esta parte, con sus palabras".
+
+La ficha ya esta en docs y en la evidencia, en las dos partes. Lo que falta es
+tu capitulo 12 con estos once casos. El 6 ahora se puede hacer de verdad con el
+sandbox de Mercado Pago, asi que vale la pena que el caso lo diga.
+
+
+7. LA FIRMA DEL INSTALADOR, PARA LOS LIMITES DECLARADOS
+
+David me pregunto por el aviso de SmartScreen al instalar. Es porque el
+ejecutable no esta firmado: tu propio registro de compilacion lo dice, "no code
+signing certificate configured, signing is skipped".
+
+Quitarlo exige un certificado de firma de codigo de una autoridad certificadora,
+que cuesta entre doscientos y setecientos dolares al ano segun el tipo, y que
+solo se le vende a una empresa constituida. Para un proyecto de titulo no tiene
+sentido comprarlo.
+
+Te propongo declararlo donde ya pusiste lo del certificado del SII: el
+instalador no esta firmado, Windows avisa en el primer inicio, se continua con
+"Mas informacion" y "Ejecutar de todas formas", y en una venta real el
+certificado seria parte del costo de distribucion. Es mejor que lo lea de
+nosotros a que lo descubra la comision el 26.
+
+
+8. ANOTE LO DE APPDATA
+
+Lo de la copia virtualizada de AppData me sirve: explica por que una vez te dije
+que tu PostgreSQL no tenia la migracion 021 cuando si la tenia. Esta anotado.
+
+
+LO QUE QUEDA
+
+De tu lado: el capitulo 12 con los once casos nuevos, la devolucion con RutPay,
+y el limite de la firma si te parece.
+
+De mi lado: bajar a los dos backlogs lo que establecen tus informes de hoy, que
+es la iteracion 5 con sus tareas al dia y dos riesgos nuevos, el de las
+pasarelas sin maquina fisica y el del instalador sin firmar.
+
+Y de los dos: la demo entera otra vez sobre una instalacion limpia, ahora con
+tarjeta. Lleva tu pagos.json en sandbox y el Virtual Solo abierto. La anterior
+encontro tres defectos, y esta toca justo lo que acabas de cambiar: la venta con
+tarjeta tiene que salir con boleta y folio, la boleta de la cerveza sin ILA, y
+la devolucion con tarjeta reembolsando antes de la nota de credito.
+
+Quedan once dias.

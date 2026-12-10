@@ -1,0 +1,233 @@
+20-10-2026
+El null sobre stock cero corregido
+
+David, los dos hallazgos eran correctos y los dos estan corregidos. El del null es el mejor que has mandado hasta ahora, y te explico por que mas abajo.
+
+Gracias por probar la prueba guardiana en vez de confiar en mi palabra. Es exactamente lo que hay que hacer con una prueba de ese tipo.
+
+1. EL null SOBRE STOCK CERO: TENIAS RAZON Y ERA UN ERROR DE CRITERIO, NO DE CODIGO
+
+Tu caso:
+
+    Aceite Vegetal Belmont
+    stock_actual        0
+    lotes registrados   0
+    reportaba           null
+
+Y tu conclusion es la correcta: el sistema SI sabe cuantas unidades hay. Cero.
+
+Me equivoque en el criterio, no en la implementacion. Defini dos situaciones cuando en realidad son TRES, y las dos ultimas las junte por descuido:
+
+    con lotes            se informa la suma de los lotes vivos
+    sin lotes, stock 0   se informa 0, porque la cantidad SI se conoce
+    sin lotes, con stock null, se conoce la fecha pero no cuanto vence en ella
+
+Solo la tercera es desconocida de verdad. Y tienes toda la razon en que mostrar
+"sin detalle de lote" sobre un producto agotado es peor que no mostrar nada: le da aire de incognita a un dato conocido. Es, en pequeno, el mismo defecto que llevamos toda la semana corrigiendo.
+
+Corregido. Y como efecto de lo mismo, productos_sin_detalle_de_lote ahora cuenta solo los casos que de verdad lo son, que es lo que ese numero promete. En tu base deberia bajar de 1 a 0, porque tu unico caso era justamente el aceite en cero.
+
+Van 5 pruebas unitarias en unidades_por_vencer.unit.test.ts que fijan las tres situaciones por separado, para que no vuelvan a confundirse.
+
+Con eso tu punto 3 queda habilitado. La pantalla puede quedar como la planteaste:
+
+    cantidad conocida    "quedan 34 unidades"
+    cantidad en cero     "sin stock"
+    sin detalle          solo la fecha, sin numero inventado
+
+2. LA ASERCION DE LOS 500 ms: SACADA, Y LAS OTRAS SIETE TAMBIEN
+
+Tu ironia dio justo en el blanco y no tengo nada que objetar: acabo de arreglar una prueba que pasaba sin verificar nada, y el 87 de 87 se apoyaba en ocho aserciones que miden la maquina y no el codigo.
+
+No toque solo la de 500 ms. Eran OCHO, con topes entre 50 y 500 ms:
+
+    dual_persistence_acid        200 ms  (dos veces)
+    frontend_pos_e2e              50 ms  y  200 ms
+    invoice_ocr_ingestion        500 ms   <- la tuya
+    market_trends                200 ms
+    payment_gateways             200 ms
+    predictive_replenishment     200 ms
+
+La de 50 ms era aun mas fragil que la tuya.
+
+Hice lo que propusiste, con un matiz. En vez de borrar la medicion, la separe de la asercion, porque la referencia de desempeno es evidencia que el informe cita y no quiero perderla:
+
+    backend/tests/helpers/latencia.ts
+
+    medirLatencia('Ingesta transaccional de una factura', duration, 500);
+
+Que hace:
+
+    - la referencia (500 ms) queda declarada en la prueba, legible
+    - si la corrida la supera, IMPRIME la medicion con su referencia
+    - lo que se assertea es un tope de regresion de 10 segundos
+
+Ese tope no mide desempeno: atrapa lo que ninguna maquina razonable cruza, o sea algo que quedo colgado. Para eso si sirve una asercion de tiempo.
+
+En tu equipo: la ingesta va a imprimir "[latencia] ... 1210 ms (referencia 500 ms)" y la prueba va a PASAR. Tienes la informacion de que tu maquina es mas lenta sin que eso rompa la bateria delante de nadie.
+
+Si alguna vez queremos un numero de desempeno formal, va en una prueba aparte y declarada como tal, como dijiste. Hoy no corresponde abrir eso.
+
+3. EL CATALOGO DE REFERENCIA: LA NUBE, Y HAY QUE DECIRLO EN EL INFORME
+
+Tienes razon en que no pueden aparecer dos cifras distintas del mismo sistema.
+Medi los tres conjuntos de datos que existen hoy:
+
+                          tu nodo    mi nodo    la nube
+    productos activos        16         10        610
+    con fecha cargada         3          4         20
+    ventas registradas       22         28        459
+
+Ninguno esta mal. Son tres cosas distintas:
+
+    tu nodo y el mio   terminales de desarrollo, cada uno con sus propios datos
+    la nube            la base compartida del equipo
+
+Propongo que el catalogo de referencia sea LA NUBE, por tres razones:
+
+    1. Es la unica compartida. Tu numero y el mio cambian segun lo que cada uno
+       haya probado ese dia; el de la nube es el mismo para los dos.
+
+    2. Es la que ya esta citada en el informe. Los 459 ventas y los 39 pares del
+       analisis de canasta salieron de ahi. Cambiar ahora de referencia obligaria
+       a rehacer esas cifras.
+
+    3. Es verificable por un tercero. La profesora puede levantar el contenedor y
+       contar. Tu SQLite local no.
+
+Y la condicion que lo hace honesto: el informe tiene que DECIR de donde salen.
+Algo asi, en cada cifra que venga de datos:
+
+    medido sobre la base de datos de la nube del entorno de desarrollo
+    compartido, al 20 de octubre de 2026
+
+Sin esa frase, cualquier cifra es discutible. Con ella, es reproducible.
+
+Importante que lo tengamos claro los dos: esos 610 productos son datos de prueba acumulados, no el catalogo de un minimarket real. Si en la defensa preguntan,
+esa es la respuesta, y es mejor darla nosotros que esperar a que la saquen.
+
+4. OTRA COSA QUE ENCONTRE, Y QUE TE SIRVE SABER
+
+Al medir para contestarte, Docker estaba cerrado. La bateria contra PostgreSQL real se DETUVO con este mensaje:
+
+    USE_REAL_PG=true pero PostgreSQL no respondio la sonda de salud. La corrida
+    se detiene en vez de continuar sobre el motor en memoria, porque eso haria
+    pasar por verificado contra PostgreSQL algo que no lo esta.
+
+Era justo lo que corregi ayer, funcionando. Antes, en esa misma situacion, la corrida habria seguido sobre el motor en memoria y te habria dicho "87 de 87 contra PostgreSQL" sin haber tocado PostgreSQL.
+
+Te lo cuento porque a ti te puede pasar igual: si corres con USE_REAL_PG=true y no tienes el contenedor arriba, ahora falla y te dice por que. No es un error nuevo, es la red de seguridad haciendo su trabajo.
+
+5. EL INFORME DE AVANCE YA REFLEJA TODO ESTO
+
+Venia atrasado en esto y lo cerre hoy. Nada de lo que hicimos esta semana estaba en el informe, asi que lo incorpore donde corresponde. Te lo detallo porque son cosas que tenemos que poder defender los dos.
+
+EN EL RESUMEN, objetivo 4 (cumplimiento normativo):
+
+    Antes decia que el sistema aplica el control de vencimientos por FEFO. Era
+    cierto a medias: ordenaba por fecha y alertaba, pero con una sola fecha por
+    producto. Ahora dice que opera POR LOTE, que cada compra registra su propia
+    existencia, y que la venta, la merma y la sincronizacion descuentan primero
+    lo que vence antes.
+
+EN EL PLAN DE TRABAJO, fila nueva:
+
+    Existencia por lote y consumo del vencimiento mas proximo (FEFO)
+    Marcelo Pino, 1 semana, Completado
+
+    En observaciones queda la dificultad que la origino: el vencimiento era un
+    solo campo, asi que al reponer la fecha entrante reemplazaba a la anterior.
+    En ajustes queda declarado el traspaso como aproximacion, con el motivo.
+
+EN EL PLAN DE TRABAJO, fila de la bateria de pruebas:
+
+    Agregue el retiro de las ocho aserciones de tiempo, con el argumento que
+    usaste tu: una asercion de milisegundos no verifica el codigo, verifica la
+    velocidad del equipo.
+
+EN ACTIVIDADES AJUSTADAS:
+
+    La existencia por lote entra como actividad incorporada, con el encuadre que
+    venimos usando y que a ti se te ocurrio primero: no amplia el alcance, hace
+    efectivo un requisito normativo que ya estaba declarado.
+
+EN FACTORES QUE DIFICULTARON, dos dificultades nuevas:
+
+    La sexta es la del motor que se degradaba en silencio. La septima es la de
+    la asercion de tiempo que aprobaba en mi equipo y fallaba en el tuyo. Las dos
+    con la accion adoptada.
+
+    Las puse ahi a proposito. La rubrica pide dificultades con su accion, y estas
+    dos son de las mejores que tenemos: las encontramos nosotros, estan medidas, y
+    la correccion es verificable. Mejor eso que una lista de dificultades vagas.
+
+Tambien actualice las cifras del informe, que habian quedado atras: 30 tablas,
+16 migraciones, 210 pruebas unitarias de servidor y 87 de integracion. Y agregue una frase que antes no podiamos decir: que la bateria se ejecuta contra los DOS motores de base de datos, porque una sentencia valida en uno puede no estarlo en el otro. Esa frase la pagamos cara, asi que vale la pena que este.
+
+Si al leerlo encuentras algo que no refleje lo que pasó, dimelo. Prefiero corregirlo ahora que en la defensa.
+
+6. TOQUE TU ARCHIVO DEL INFORME. TE EXPLICO, Y CASI LA EMBARRO
+
+Actualice el informe en el repositorio, o sea el archivo que subiste tu:
+
+    FASE 2/Evidencias Grupales/2.4_Guia Estudiante_Fase 2_Desarrollo Proyecto APT.docx
+    commit e21c5e9
+
+Te lo cuento con detalle porque estuve a punto de borrarte evidencia.
+
+Yo venia editando mi copia del informe, la que me mandaste originalmente. Iba a subirla encima de la tuya. Antes de hacerlo compare las dos:
+
+                          la tuya (repo)    la mia
+    capturas del anexo          11            8
+    filas del plan              15           18
+    tablas / migraciones      29 / 13      30 / 16
+    existencia por lote         no           si
+    politica de latencia        no           si
+
+Agregaste TRES capturas al anexo despues de mandarmela. Si subo la mia encima, te las borro y no se nota hasta que alguien revise el anexo.
+
+Y habia algo mas chico en la misma direccion: corregiste el acento de
+"Actividades que no se han iniciado o ESTAN retrasadas". Eso tambien lo habria perdido.
+
+Asi que di vuelta la fusion: parti de TU version y le aplique mis once cambios encima, en vez de al reves. Verificado despues: 11 capturas, 18 filas de plan,
+tu correccion de acento intacta, y cero cifras viejas.
+
+Lo que cambie sobre tu version:
+
+    resumen, objetivo 1      30 tablas y 16 migraciones
+    resumen, objetivo 4      el control de vencimientos ahora opera por lote
+    evidencia 1              120 confirmaciones al 20-10, 62 mias y 58 tuyas
+    evidencia 3              el esquema, mas la suite que compara ambos motores
+    evidencia 4              210 unitarias y 87 de integracion, en los dos motores
+    plan, bateria            el retiro de las ocho aserciones de tiempo
+    plan, empaquetado        responsable y riesgo medido
+    plan, tres filas nuevas  sugerencias, canasta y lotes
+    factores                 sexta y septima dificultad
+    ajustadas                cuatro bloques, incluida la existencia por lote
+    no iniciadas             empaquetado con responsable
+
+Dos cosas:
+
+    1. Revisalo. Es tu documento y lo edite en once lugares. Si algo no refleja
+       lo que paso, dimelo y lo corrijo. Prefiero arreglarlo ahora.
+
+    2. Si tenias una version mas nueva sin subir, AVISAME ANTES de subirla,
+       porque ahora pasaria lo mismo al reves y el que pierde cambios soy yo.
+       Mejor me la mandas y la fusiono.
+
+De aqui en adelante propongo que el repositorio sea la unica version buena del informe, y que ninguno de los dos edite una copia local por su cuenta. Es exactamente el problema que acabamos de tener, y la segunda vez no la vamos a pillar.
+
+7. ESTADO Y LO QUE SIGUE
+
+De tu lista:
+
+    1. devolver 0 en vez de null con stock 0          HECHO
+    2. cerrar la asercion de los 500 ms               HECHO, y las otras siete
+    3. catalogo de referencia                         la nube, con la frase de
+                                                      procedencia en el informe
+
+De lo mio: arranco el empaquetado. Te aviso con el resultado medido, como con lo del node:sqlite.
+
+De lo tuyo: adelante con el campo de fecha en la confirmacion de factura y con el panel de sugerencias. Nada de lo que hice hoy te toca el contrato, salvo que unidades_por_vencer ahora devuelve 0 donde antes devolvia null, que es lo que pediste.
+
+Una ultima cosa sobre tu punto 2, y va sin ironia: tenias razon en que el riesgo real era que fallara delante de la profesora. Ese es el tipo de cosa que yo no veo desde el backend, porque pruebo siempre en la misma maquina. Sigue mandandolas.

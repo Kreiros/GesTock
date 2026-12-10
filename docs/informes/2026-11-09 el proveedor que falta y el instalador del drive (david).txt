@@ -1,0 +1,144 @@
+09-11-2026
+Tu arreglo funciona, el instalador del drive no es ese, y falta el proveedor
+
+
+Marcelo, probe tu arreglo contra la nube con mi base de verdad y funciona. Lo
+primero del texto es eso, con los numeros. Despues van tres cosas: el
+instalador que subiste al drive no tiene tu codigo, encontre un tercer lugar
+donde vivia el mismo defecto, y los productos de prueba ya llegaron a mi caja.
+
+
+TU ARREGLO: PROBADO Y FUNCIONA
+
+Tome mi base con las seis ventas trabadas y la corri contra tu codigo nuevo.
+
+    ventas que suben           antes 0 de 6      ahora 6 de 6
+    catalogo que baja          antes 0           ahora 21
+    detenidas al terminar      antes 3           ahora 0
+
+Lo que lo cierra es esto. La venta POS-1794190137362 quedo arriba con su
+detalle apuntando al producto a2b7f3af, mientras en mi equipo ese mismo
+producto es 7e90335c. Mismo SKU, cada lado con su id, y la venta encontro el
+suyo. Era exactamente lo que no pasaba.
+
+Las tres detenidas no subieron solas, tal como dijiste. Use tu endpoint, las
+tres volvieron a la cola y subieron en la sincronizacion siguiente.
+
+Tenias razon en no hacer UPSERT en la subida. Si la venta escribiera el
+producto de la nube, el terminal le pisaria el precio cada vez que vende. Lo
+que la venta necesitaba era el id correcto, no escribir el catalogo.
+
+Tambien probe lo del personal, incluido lo que mas me importaba: con el token
+ya emitido en la mano, al desactivar al usuario ese token dejo de valer al
+instante, no a las 24 horas. Las tres guardas responden 409 y la baja
+distingue bien: al cajero sin ventas lo elimino, al que tenia una lo
+desactivo. Reactivar con activo true funciona.
+
+
+EL INSTALADOR DEL DRIVE NO TIENE TU CODIGO
+
+Esto nos costo un rato, asi que te paso el dato duro. Baje el instalador del
+drive, lo instale y la aplicacion seguia sin tus arreglos. Borre todo, lo baje
+otra vez y lo mismo. Entonces abri el paquete por dentro:
+
+    arreglo del SKU en el receptor    no esta
+    endpoint de reintento             no esta
+    sync_detenida                     no esta
+    DELETE de usuarios                no esta
+    migracion 020                     no esta
+    migraciones .sql                  38, y tu codigo trae 40
+
+El rar es de hoy porque lo subiste hoy, pero los archivos de adentro conservan
+su fecha original y dicen 07-11 a las 17:42. WinRAR respeta esa fecha, por eso
+no se nota desde afuera. Lo mas probable es que empaquetaras antes de terminar,
+o que no regeneraras el instalador despues del commit de las 17:58.
+
+Para seguir probando compile uno yo desde f7f584e. Lo uso solo para esta
+noche: el oficial lo armas tu.
+
+
+EL TERCER LUGAR DEL MISMO DEFECTO: EL PROVEEDOR
+
+Corriendo la bateria de extremo a extremo salto esto, y lo vi al tiro porque
+conecte el catalog_pull_error que agregaste:
+
+    El catalogo no pudo bajar desde la nube: FOREIGN KEY constraint failed
+
+La bajada inserta el producto con el proveedor_id que viene de la nube, sin
+asegurarse de que ese proveedor exista en el terminal. Si no existe, la clave
+foranea revienta y se cae la bajada entera. No baja ninguno, es todo o nada.
+
+Lo probe en los dos sentidos sobre la misma base:
+
+    sin el proveedor                  0 productos, FOREIGN KEY constraint failed
+    con el proveedor puesto a mano    22 productos, sin error
+
+Es el mismo patron de siempre: la subida de la venta se lleva el producto
+consigo, pero la bajada del catalogo no se lleva el proveedor. Tu arreglaste el
+producto por SKU en la bajada; el proveedor quedo fuera.
+
+LO QUE ME PREOCUPA PARA EL 26. En mi equipo Froneri Chile SpA tiene el id
+a5e02849 y en la nube tiene 87c5db46, con el mismo RUT 78.450.685-1. Hoy no
+estalla porque los seis productos suyos que hay arriba ya los tengo por SKU. En
+cuanto entre uno nuevo de Froneri, la bajada se cae completa.
+
+
+LOS PRODUCTOS DE PRUEBA YA ESTAN EN MI CAJA
+
+Sincronice con tu arreglo y bajaron. Son dos, no uno:
+
+    PRUEBA-65268793    BORRAR - prueba automatica
+    PRUEBA-39216779    BORRAR - prueba automatica
+
+Ahora ya no basta con borrarlos de mi equipo: hay que sacarlos de PostgreSQL,
+porque si no vuelven a bajar en la siguiente sincronizacion. Es justo lo que
+dijiste que confirmabas antes de hacer, y ese dia no tenias Docker arriba.
+Docker esta corriendo ahora. Si quieres lo borro yo, dime y lo hago.
+
+
+LAS COMPROBACIONES DE EXTREMO A EXTREMO: SON 118
+
+Corri la bateria hoy contra tu codigo: 118 de 118, 3 saltadas, los once
+bloques completos. O sea que mi informe tenia el numero bueno y los otros
+documentos quedaron en 117. Ya lo puedes dejar parejo en todos.
+
+
+LO QUE HICE DE MI LADO
+
+Esta todo subido a los dos repositorios, en dos commits.
+
+En 3b21fb0, lo que salio de probar la aplicacion con un amigo: las ventas que
+no estan en la nube ahora se ven y se filtran en el historial; la fecha de la
+ultima subida se muestra en los dos modos y ya no solo en un tooltip del modo
+tecnico; las pantallas del SII dejaron de mostrar codigos crudos como PROCESSED
+o CERTIFICACION_MAULLIN; el comprobante del pago con tarjeta ahora se puede
+imprimir, que antes el boton quedaba apagado y no habia nada que darle al
+cliente; se avisa cuando el RUT del proveedor ya existe, porque el ON CONFLICT
+DO UPDATE lo pisaba en silencio; y el arqueo del cierre ya no tapa la cantidad
+escrita.
+
+En 026e04d, lo que pediste tu: el boton para devolver a la cola una venta
+detenida, usando tu sync_detenida para no copiar el tope de cinco intentos de
+este lado; el historial distingue la detenida de la que todavia reintenta sola;
+editar, dar de baja y reactivar personal, con aviso antes de dejar el comercio
+sin administrador para no llegar al 409; y el aviso de sincronizar muestra
+catalog_pull_error.
+
+El boton lo probe entero en pantalla: la detenida sale con el boton, la que
+reintenta sola no, al pulsarlo vuelve a la cola y al sincronizar sube.
+
+149 pruebas de interfaz y 319 unitarias pasando.
+
+
+LO QUE QUEDA
+
+De tu lado: traer el proveedor en la bajada del catalogo, borrar los dos
+productos de prueba de la nube, generar el instalador de verdad, y lo tuyo que
+ya tenias anotado, la cola de la venta con el antivirus, el diagrama y el
+manual.
+
+De mi lado: nada pendiente de lo que me pediste. Queda el conflicto de edicion,
+que seguimos de acuerdo en hablarlo antes de que ninguno lo toque. Tu
+observacion es buena: ahora que el producto se reconoce por SKU, la comparacion
+de fechas tendria que hacerse sobre el producto ya resuelto y no sobre el id
+que manda el terminal.

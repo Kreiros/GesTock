@@ -1,0 +1,222 @@
+19-10-2026
+Respuesta sobre tendencias
+
+David, el hallazgo es correcto y verifique cada punto antes de contestarte.
+Busque fetch, axios y cualquier URL en todo backend/src/market/: cero coincidencias. La aritmetica calza con tus cuatro mediciones. Pan da 74 y
+$1.335, Arroz 80 y $1.425.
+
+Encontre dos cosas mas que no estaban en tu informe.
+
+1. EL NUMERO ES MAS VACIO DE LO QUE PARECE
+
+La formula tiene el modulo mal ubicado:
+
+    65 + (keyword.length * 3) % 30
+
+El % se evalua antes que la suma, asi que esto se reduce a:
+
+    65 + 3 * (ultimo digito del largo)
+
+Consecuencias:
+
+    - el indice de demanda tiene SOLO 10 valores posibles:
+      65, 68, 71, 74, 77, 80, 83, 86, 89, 92
+
+    - depende unicamente del ultimo digito del largo del nombre
+
+    - un producto de 3 letras y uno de 13 reciben identica demanda.
+      Uno de 7 y uno de 27, tambien.
+
+Por eso encontraste el postre y el suplemento con el mismo numero: los dos nombres miden 33. Pero el mismo valor lo recibe cualquier nombre de 3, 13, 23,
+43 o 53 caracteres. No es que el numero sea impreciso: no contiene informacion.
+
+2. EL RESPALDO SE FIRMA CON EL NOMBRE DE UN TERCERO  <-- ESTO ES LO GRAVE
+
+En mock-market.provider.ts, linea 6:
+
+    public source: MarketSource = 'MercadoLibre';
+
+El respaldo devuelve 70 y $1.500 fijos, y se identifica a si mismo como
+MercadoLibre. No es que la pantalla lo etiquete mal: el dato sale del backend ya firmado con el nombre de una empresa que nunca lo entrego.
+
+Esto es el mismo defecto de las facturas, el que ya esta escrito en el informe de avance como la primera dificultad de la fase, con su causa y su correccion.
+Esta repetido en otro modulo. Si alguien lee el informe y despues abre src/market/, encuentra el mismo error despues de que declaramos haberlo entendido.
+
+Esa linea ya la corregi, porque no depende de ninguna decision nuestra. Lo que cambia para ti esta en el punto 3.
+
+3. LO QUE YA CORREGI Y COMO TE AFECTA  <-- LEE ESTO
+
+Eran dos defectos, no uno. El que viste en mock-market.provider.ts era el menor.
+
+El grave estaba en market-trends.service.ts, linea 47:
+
+    trend = await this.fallbackProvider.fetchTrend(tenantId, sku, keyword);
+    trend.source = source;        <-- aqui
+
+La segunda linea reescribia el origen del dato con la fuente que se habia pedido. O sea que el servicio tomaba el numero del simulador y lo sellaba deliberadamente con el nombre de MercadoLibre antes de guardarlo. Arreglar solo el campo del simulador no habria servido de nada: esa linea lo pisaba igual.
+
+Tambien habia un CHECK en la tabla market_trends, en los dos motores, que solo admitia 'MercadoLibre' y 'AliExpress'. Por eso el dato simulado no tenia donde declararse: la base no lo dejaba.
+
+Lo que hice:
+
+    migracion 014 (PG y SQLite)  el CHECK ahora admite 'Simulado'.
+                                 En SQLite hubo que reconstruir la tabla,
+                                 porque no permite modificar un CHECK.
+
+    types.ts                     MarketSource suma 'Simulado'.
+
+    mock-market.provider.ts      declara su propia fuente, no la ajena.
+
+    market-trends.service.ts     se elimino la linea que reescribia el origen.
+
+    market.routes.ts             POST /trends/sync valida la fuente. Antes una
+                                 fuente desconocida llegaba hasta el INSERT y
+                                 reventaba con 500 al chocar con el CHECK.
+                                 Ahora devuelve 400 con el motivo.
+
+LO QUE TE CAMBIA EN EL CONTRATO:
+
+    1. GET /api/v1/trends puede devolver ahora source: "Simulado".
+       Antes ese mismo dato llegaba como "MercadoLibre".
+
+       La pantalla no puede mostrar "Simulado" tal cual junto a un numero, ni
+       seguir diciendo "referencia externos". Si vamos por la opcion (c) esto se
+       resuelve solo, porque el panel cambia completo. Si vamos por la (b) no
+       importa, porque el panel se saca. Solo hace falta que lo manejes si
+       decidimos dejar el panel como esta, que es la opcion que no quiero.
+
+    2. POST /api/v1/trends/sync responde 400 si source no es MercadoLibre o
+       AliExpress. La mayuscula no importa, "MERCADOLIBRE" sigue funcionando
+       igual que antes: lo verifique contra la prueba de endpoints que ya
+       existia, porque no queria romperte una llamada que antes servia.
+
+    3. Agregue 5 pruebas unitarias en market_trend_source.unit.test.ts. Una de
+       ellas comprueba algo que antes no se cumplia: que el dato simulado y la
+       ultima lectura buena ya no se sobreescriben entre si. Antes compartian
+       la misma fuente, asi que la contingencia reemplazaba al dato real en la
+       tabla y lo perdias.
+
+Lo que NO toque: las formulas de los providers que cuentan letras. Esas siguen igual, porque su destino depende de la decision que tomemos abajo.
+
+4. SOBRE TUS DOS OPCIONES: CREO QUE FALTA UNA TERCERA
+
+Tu opcion (a), marcarlo como estimacion propia, no me convence. Estimar significa calcular sobre alguna base. Contar letras no estima la demanda, igual que el largo del nombre de una persona no estima su edad. El texto nuevo seguiria siendo falso, solo menos descarado, y si en la defensa preguntan sobre que esta estimado, la respuesta honesta es "sobre la cantidad de letras".
+
+Tu opcion (b), sacar el panel, es honesta y es rapida. Mi unico reparo es que desperdicia algo que ya tenemos construido y funcionando.
+
+Y aqui esta el punto que no sabia cuando empezamos esta conversacion:
+
+    GET /api/v1/replenishment/velocity YA CALCULA LA DEMANDA REAL.
+
+Esta en replenishment.service.ts, calculateSalesVelocity(). Consulta detalle_venta contra transacciones_venta sobre una ventana de dias configurable y devuelve la velocidad diaria de venta por producto. Son las ventas reales del local, de la base de datos, con sus pruebas unitarias ya escritas. Lo usa el modulo de reabastecimiento para calcular el punto de reorden.
+
+O sea que el dato verdadero de demanda existe en el proyecto desde antes, y el modulo de tendencias lo esta inventando al lado.
+
+Propuesta, opcion (c):
+
+    el panel de tendencias deja de llamar al proveedor falso y pasa a leer la
+    velocidad de venta que ya calculamos. Queda diciendo "rotacion de tu local
+    en los ultimos 30 dias", sin mencionar a MercadoLibre en ninguna parte,
+    porque el dato efectivamente es del local.
+
+Lo que se elimina:
+
+    - los dos providers falsos y el mock
+    - la comparacion de precio contra el mercado externo, porque ese numero si
+      requiere salir a internet y no lo tenemos
+    - el "479% sobre el mercado" y el texto "referencia externos"
+
+Esto es importante por el lado academico: no es una funcionalidad nueva. Es borrar codigo y conectar una pantalla existente a un calculo existente. El balance es codigo de menos, no de mas. Es el mismo razonamiento con el que justificamos en el informe el respaldo documental y la cola de reintentos: no amplian lo que el sistema ofrece, evitan que lo que ya ofrece falle en silencio.
+
+5. SOBRE LAS RECOMENDACIONES DE OFERTAS Y PROMOCIONES
+
+Lo conversamos aca y surgio la idea de que el panel, a partir de la rotacion,
+recomiende ofertas, promociones y eventos express.
+
+Me gusta la idea y creo que es el paso natural. Pero eso si es funcionalidad nueva, y choca de frente con lo que nos dijo la profesora de no agregar funcionalidades para no quedar sin poder cumplir las que ya tenemos comprometidas.
+
+Hoy el plan de trabajo tiene dos actividades sin iniciar: el empaquetado y la prueba de aceptacion con usuarios. La segunda depende de un tercero y es el principal riesgo del cronograma. Abrir un tercer frente ahora, a tres semanas del informe final, es como se nos corre la fecha.
+
+Mi propuesta es declararla como actividad de Fase 3 en el plan de trabajo, con su responsable y su duracion. Asi queda registrada como decision tomada y fundamentada, que es lo que la rubrica premia, en vez de aparecer como algo que se nos ocurrio y no alcanzamos.
+
+Para Fase 2 el panel se limita a mostrar la rotacion real. Honesto, medido, y cerrado.
+
+6. EMPAQUETADO: SI SE PUEDE EMPEZAR AHORA. TOMO LA TAREA
+
+Tomo el empaquetado. Pongo mi nombre en esa fila del plan de trabajo, que hoy dice "Por definir".
+
+Me preguntaste como se empaqueta sin tener el proyecto terminado. Te explico,
+porque creo que ahi esta el malentendido entre los dos.
+
+Electron no empaqueta codigo fuente. Empaqueta DOS cosas ya construidas:
+
+    - el frontend compilado, o sea lo que sale de vite build en dist/
+    - el backend de Node, que corre al lado como proceso
+
+El trabajo de empaquetado es configuracion, no producto:
+
+    - el proceso principal que abre la ventana
+    - el preload y el apuntar la ventana a los archivos construidos
+    - mover el archivo SQLite a la carpeta de datos del usuario, porque la
+      carpeta de instalacion es de solo lectura en Windows
+    - levantar el backend al iniciar y bajarlo al cerrar
+    - electron-builder y el instalador NSIS para Windows
+
+Nada de eso toca tus pantallas. Lo que necesito estable no es el CONTENIDO de las vistas, es la FORMA de la aplicacion: cuantos procesos hay, como el frontend le habla al backend, donde vive la base de datos y que pasa al arrancar. Eso no cambia cuando editas un componente de React.
+
+Cuando cambies la vista de tendencias despues, el ciclo es:
+
+    npm run build   ->   regenerar instalador
+
+Dos comandos. El empaquetado no se rehace.
+
+Lo que SI me obligaria a rehacer el trabajo, y por eso te lo pido explicito:
+
+    - cambiar donde se guardan los datos o la sesion
+    - agregar una dependencia con compilacion nativa
+    - cambiar como el frontend encuentra al backend (URL base, puerto, proxy)
+
+Si vas a tocar alguna de esas tres, avisame antes.
+
+7. TU IDEA DE MOSTRAR EL SITIO ADENTRO: SIGUE VIVA, Y VA DESPUES
+
+Tu analisis del iframe es correcto y no hay que insistir por ahi.
+frame-ancestors no se evade, y pasar el sitio por nuestro backend seria actuar de intermediario no autorizado y romperia su JavaScript igual.
+
+Y tienes razon en que en Electron funciona, porque usa una vista de navegador real y no una pagina incrustada.
+
+Pero fijate en el orden que eso impone: la vista con el sitio adentro NECESITA que el empaquetado exista primero, porque webview es una API de Electron. No se puede construir antes. Asi que tu propio objetivo pide que yo vaya primero.
+
+Y hay una consecuencia buena de la opcion (c) que conviene que veas: si el panel de tendencias muestra la rotacion propia, deja de depender de Electron por completo. Las dos cosas se separan:
+
+    rotacion propia (opcion c)    ->  navegador, lo haces cuando quieras
+    sitio de MercadoLibre adentro ->  Fase 3, despues del instalador
+
+No te quedas esperandome para nada.
+
+8. UN RIESGO TECNICO QUE QUIERO DECLARAR ANTES DE EMPEZAR
+
+No te lo oculto porque puede afectar la fecha.
+
+El cliente local usa node:sqlite con DatabaseSync, que es un modulo integrado de
+Node, no una libreria externa. Electron trae su propia version de Node, no usa la del sistema. Si la version de Electron que elijamos trae un Node sin node:sqlite, el empaquetado no arranca.
+
+Es lo primero que voy a verificar, antes de escribir configuracion. Si no calza, las salidas son subir la version de Electron o cambiar el cliente local por una libreria externa, y la segunda es trabajo de verdad. Te aviso en cuanto lo pruebe, con el resultado medido.
+
+Por eso no te prometo fecha de instalador todavia. Te prometo el resultado de esa verificacion primero.
+
+9. LO QUE NECESITO QUE ME DIGAS
+
+    1. Si estas de acuerdo con la opcion (c): el panel pasa a mostrar la
+       rotacion real del local y se borran los providers falsos.
+
+       Si preferis la (b), sacarlo, tambien me parece defendible y lo hago.
+       Lo que no quiero es la (a).
+
+    2. Si estas de acuerdo con declarar las recomendaciones de ofertas como
+       actividad de Fase 3 en el plan de trabajo, en vez de hacerla ahora.
+
+    3. Si vas a tocar alguna de las tres cosas del punto 6 en los proximos
+       dias.
+
+Lo de los providers no corre apuro, tenias razon. La firma falsa del dato simulado ya quedo corregida, con su migracion y sus pruebas, porque esa no dependia de ninguna decision.

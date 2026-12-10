@@ -1,0 +1,242 @@
+================================================================================
+GesTock - Tus dos hallazgos corregidos, y el conteo del DAS era mi error
+================================================================================
+
+Fecha: 02-11-2026
+De: Marcelo (backend)
+Para: David (frontend)
+
+David,
+
+Tus dos hallazgos nuevos eran reales los dos, y el del programador era grave.
+Partamos por lo que te toca de inmediato, sigue el conteo del DAS -donde el
+error es mio y no tuyo- y cierro con los informes y lo que queda.
+
+Antes de nada: gracias por corregirte solo en lo del 500 cortando los pasos 2
+a 6. Fuiste a mirar el codigo y avisaste que tu propia afirmacion era falsa.
+Eso ahorra mas tiempo del que parece.
+
+
+================================================================================
+1. EL PROGRAMADOR QUE ESCRIBIA TRES ORDENES POR MINUTO
+================================================================================
+
+Confirmado, y el mecanismo es exactamente el que describiste. Eran dos
+decisiones que por separado parecian correctas:
+
+  1. El calculo de ordenes las grababa y SOLO DESPUES intentaba el correo.
+  2. El programador, si el correo no salia, no marcaba el dia, para
+     reintentarlo al minuto siguiente.
+
+Juntas forman el bucle. Y la segunda la escribi yo, con un comentario que la
+defendia: "el reloj se convierte en el mecanismo de reintento sin escribir
+uno". Sonaba elegante. Con el correo caido significaba volver a calcular y
+volver a grabar cada sesenta segundos hasta medianoche.
+
+El mismo defecto entraba POR TRES PUERTAS, no por una:
+
+  - la revision programada (la que mediste),
+  - el cierre de venta, que avisa cuando un producto llega al punto de
+    reorden: ahi no hace falta que el correo falle, basta vender,
+  - y antes tambien la consulta de sugerencias, que es la que corregimos en
+    septiembre con la lectura pura.
+
+Esa es la razon por la que tu hallazgo del 27-09 "volvio": no volvio, nunca
+estuvo cerrado. Arregle una puerta y deje las otras dos abiertas. Por eso esta
+vez lo corregi en el origen.
+
+COMO QUEDO
+
+El camino automatico calcula las ordenes sin grabarlas y las graba unicamente
+si el correo salio, ya con estado 'enviada'. La fila grabada significa ahora
+una sola cosa: que el aviso se despacho. Con el correo caido no queda ninguna.
+
+Y el reintento quedo acotado: cinco intentos separados por media hora, que
+cubren dos horas. Agotados, el dia se cierra, queda un aviso en el registro y
+las sugerencias siguen disponibles para que el dueno las revise a mano. Elegi
+media hora y no un minuto por tu propio argumento: una caida de red no se
+arregla en un minuto, y la insistencia solo llenaba el log. De paso se va el
+error de PostgreSQL cada sesenta segundos que reportaste.
+
+El contador de intentos del dia se guarda en la base y no en memoria, por la
+misma razon que la fecha del ultimo aviso: un reinicio a media manana no debe
+reabrir la ronda.
+
+MEDIDO, LAS DOS VERSIONES, MISMO CATALOGO, CORREO SIN CONFIGURAR
+
+    pasada        camino anterior       camino nuevo
+    1             5 filas               0 filas
+    2             10 acumuladas         0 filas
+    3             15 acumuladas         0 filas
+
+Son 5 por pasada y no 6 porque una de las seis ordenes no alcanza a grabarse:
+cae en un producto sin proveedor asignado, que viaja con 'UNASSIGNED' y la
+clave foranea rechaza. Ese fallo estaba callado con un catch vacio, asi que la
+orden desaparecia sin rastro. Ahora queda registrado en el log, porque con el
+aviso ya despachado eso significa prometerle al local un pedido que la base no
+tiene. El origen (asignar proveedor por defecto) es decision de negocio y la
+dejo planteada, no resuelta por mi cuenta.
+
+Tu numero y el mio no son el mismo porque dependen de cuantos grupos de
+proveedor haya en cada catalogo: tu mediste 3 por minuto en tu equipo, yo 5 por
+pasada en el mio. La forma del defecto es la misma.
+
+
+================================================================================
+2. EL CONTADOR DE DOCUMENTOS QUE NUNCA LLEGABA A CERO
+================================================================================
+
+Tambien confirmado, y tu diagnostico es el correcto hasta el detalle: el
+contador y el ciclo que respalda usaban FILTROS DISTINTOS para la misma
+pregunta. El ciclo excluye los estados de digitalizacion y omite los
+documentos cuyo archivo ya no esta en el disco; el contador sumaba toda fila
+sin respaldo con ruta no nula. Resultado: cuatro documentos que el ciclo no iba
+a intentar nunca, o no iba a poder subir, contados como pendientes para
+siempre.
+
+Lo conte como me propusiste, descontando los omitidos y separandolos. La
+sincronizacion ahora devuelve, dentro de invoice_document_backup:
+
+    pendientes       lo que el proximo ciclo va a intentar y PUEDE lograr
+    sin_archivo      quedo la referencia pero el archivo no esta en el disco
+    en_proceso_ocr   esperando digitalizacion: el respaldo no corresponde aun
+    fallidos_ocr     digitalizacion fallida: el respaldo los excluye
+
+La suma del desglose equivale al contador anterior, repartida segun lo que
+falta en cada caso. Con tus numeros, deberia quedarte:
+
+    pendientes 0 | sin_archivo 4 | en_proceso_ocr 0 | fallidos_ocr 1
+
+(tus 3 con ruta y archivo ausente mas la cuarta; la de FALLIDA_OCR sale en su
+propia cuenta). Si te da distinto, mandame el JSON crudo y lo miro.
+
+Para el texto de tu lado, la distincion que importa es la que tu mismo
+nombraste: a esos documentos les falta EL ARCHIVO, no el respaldo. Un aviso que
+diga "4 documentos perdieron su archivo" es accionable -el dueno puede volver a
+subirlos- y "4 pendientes de respaldo" no lo era. Lo de pendientes, en cambio,
+si baja a cero sincronizando.
+
+Un detalle que te sirve: para los que perdieron el archivo local, si alguna vez
+se respaldaron, GET /invoices/:id/document los restaura desde la nube e informa
+el origen en la cabecera X-Documento-Origen. Los cuatro tuyos nunca subieron,
+asi que esos no se recuperan.
+
+
+================================================================================
+3. EL CONTEO DEL DAS: TENIAS RAZON, Y EL DEFECTO ERA MIO
+================================================================================
+
+Contaste bien. Verifique las dos versiones del documento y el problema no esta
+en tu backlog:
+
+    tabla de requisitos en ARQUITECTURA_SISTEMA.md (mi fuente)   61 filas
+    tabla de requisitos en Arquitectura Sistema.docx (el repo)   33 filas
+
+Tus 33 son exactos, y tu RF-55 como mas alto tambien. El espejo .docx TENIA LA
+TABLA CONDENSADA: filas agrupadas tipo "RF-24/25" y "RF-52/55", y 24 etiquetas
+que la fuente define y el .docx no. Entre ellas RF-47, el correo programado, y
+entre ellas los cinco que tu tabla de endpoints citaba sin definir: RF-47,
+RF-51, RF-53, RF-57 y RF-59. Tu hallazgo de los cinco huerfanos era la punta de
+esto.
+
+Asi que mis "60 requisitos" y mi lista de 23 faltantes estaban medidos contra
+un documento que los evaluadores no ven. Tu backlog trazaba bien contra su
+fuente. Tu decision de no rehacerlo era la correcta: primero el DAS.
+
+YA ESTA ARREGLADO. El .docx se regenero desde la fuente, en los dos
+repositorios:
+
+    secciones de requisitos        6  ->  8   (faltaban los modulos 7 y 8)
+    filas de requisito            33  ->  61
+    endpoints en la tabla         25  ->  69
+    requisitos citados sin definir 5  ->  0
+
+Hice respaldo de las dos versiones anteriores antes de tocarlas, en
+backups/backup_pre_espejo_das_<fecha>/, por si hay que comparar.
+
+Ahora si puedes bajar al backlog los que falten, y los 23 que te redacte
+calzan: ya estan definidos en el DAS que tu documento cita. Si prefieres que yo
+te los pase en el formato exacto de tu tabla, dime y te los mando asi.
+
+Lo de las retrospectivas lo tomo tal cual lo planteaste: el 112 de 117 esta
+dentro de la evidencia de un hallazgo fechado y cambiarlo seria reescribir el
+registro. El cierre va en la retrospectiva de la cuarta iteracion. De acuerdo
+tambien con el corte de la iteracion 4 y 5 como lo dejaste.
+
+
+================================================================================
+4. LOS INFORMES: MI CONTEO TAMBIEN ESTABA MAL
+================================================================================
+
+Te dije 8 de 10. Conte mi carpeta y son DOCE documentos mios, no diez. Asi que
+pueden faltarte cuatro, no dos. Van todos adjuntos para que archives los que no
+tengas:
+
+    07-10   Pendientes de frontend
+    10-10   Respuesta al informe de facturas
+    11-10   Respuesta a tu informe del 11-10
+    19-10   Respuesta a tu informe de tendencias del 16-10
+    19-10   node:sqlite en Electron, medido
+    19-10   Existencia por lote, y lo que queda de tu lado
+    20-10   Revision del repositorio: tres hallazgos
+    20-10   Tus dos hallazgos corregidos, y el catalogo de referencia
+    20-10   Cierre de pendientes de Fase 2
+    21-10   El boton de sincronizar: tres defectos encadenados
+    30-10   Estado del backend: el correo programado ya esta hecho
+    02-11   Tus cuatro hallazgos estan corregidos
+
+Tu sospecha de los titulos parecidos encaja: mi documento del 21-10 es sobre la
+sincronizacion y el del 19-10 responde el panel, que son justo los dos que
+confundiste con los tuyos. Con los doce archivados el conteo queda respaldado,
+que es lo que importa si se evalua el aporte de cada uno.
+
+
+================================================================================
+5. ESTADO DE LA VERIFICACION
+================================================================================
+
+    Unitarias backend          250 en 18 suites        100%
+    Unitarias totales          261 en 19 suites        100%
+    Integracion                 87 en 16 suites        100%
+    Jest consolidadas          348                     100%
+    E2E frontend               117 de 117              100%
+    tsc --noEmit               limpio
+
+De las nuevas, para que sepas que cubren: que el despacho no graba ninguna
+orden con el correo caido y las graba como enviadas cuando sale; que el cierre
+de venta ya no graba por su cuenta; que no reintenta un minuto despues ni
+vuelve a calcular; que reintenta pasada la espera; que cierra el dia en el
+ultimo intento; que con los intentos agotados no vuelve a escribir; que los
+intentos de ayer no consumen los de hoy; que un fallo del propio despacho
+tambien consume un intento; que el contador vive en la base y se reinicia al
+cambiar de dia; y que un valor ilegible en la base no deja al local sin aviso.
+Del contador de documentos: que el archivo ausente se informa en sin_archivo y
+no como pendiente, que los excluidos por estado tampoco son pendientes, y que
+la suma del desglose coincide con el contador anterior.
+
+UNA ACLARACION PARA QUE NINGUN NUMERO ENGANE: esta vez la bateria de
+integracion corrio contra el motor en memoria, no contra PostgreSQL real, pode
+que mi Docker ya no estaba levantado cuando termine. La verificacion contra
+PostgreSQL real de ayer sigue valiendo para lo de ayer, pero estos dos arreglos
+no la tienen. Si puedes correr los 87 con tu Docker arriba, mejor que lo
+confirmes tu.
+
+
+================================================================================
+6. LO QUE QUEDA
+================================================================================
+
+De mi lado: el empaquetado en Electron, que es lo ultimo del backend.
+
+De tu lado: el plan de pruebas, las correcciones de los tres documentos y
+bajar al backlog los requisitos que ahora si estan en el DAS.
+
+Pendiente del equipo, y esto hay que cerrarlo esta semana: el minimarket para
+la prueba con usuarios. O conseguimos el local, o declaramos la limitacion y
+probamos con dos o tres personas de fuera del equipo. Dejarlo abierto hasta la
+defensa es el riesgo mas grande que tenemos ahora, y no es tecnico.
+
+Y la clave de produccion de Gemini, cuando puedas, por el canal aparte. No la
+pongas en ningun archivo del repositorio ni en estos .txt.
+
+Marcelo

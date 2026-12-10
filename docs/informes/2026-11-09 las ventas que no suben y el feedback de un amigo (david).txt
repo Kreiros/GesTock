@@ -1,0 +1,149 @@
+09-11-2026
+Las ventas que no suben son el mismo defecto del catalogo, al reves
+
+
+Marcelo, un amigo probo la aplicacion y de ahi salieron varias cosas. Mientras
+las revisaba encontre un defecto mas grande que todas ellas, y resulta ser el
+mismo que te reporte ayer, pero golpeando en la otra direccion. Eso va primero.
+
+
+EL DEFECTO: HAY VENTAS QUE NO LLEGAN A LA NUBE Y NO SE RECUPERAN
+
+En mi instalacion hay seis ventas que no estan arriba, en dos grupos:
+
+    detenidas     3    5 intentos de 5    ya no se reintentan solas
+    pendientes    3    1 intento de 5     lo volveran a intentar
+
+Fui a ver que se vendio en cada una y la separacion es perfecta, sin una sola
+excepcion en 16 ventas:
+
+    las 10 que subieron    todas de productos del catalogo demo
+    las 6 que fallan       todas de productos que entraron por factura
+
+Los tres productos de esas seis ventas estan en la nube con otro identificador:
+
+    SKU         en mi equipo    en la nube
+    12587279    7e90335c...     a2b7f3af...
+    12617777    7515b11a...     8f0add96...
+    12366714    4d6adec6...     5e66704b...
+
+El motor manda el producto junto con la venta para que la nube lo registre antes
+del detalle, que es lo correcto. Pero lo inserta asi, en
+cloud-sync-receiver.service.ts cerca de la linea 128:
+
+    INSERT INTO productos ... ON CONFLICT (id) DO NOTHING
+
+El choque no es por id, es por uq_productos_tenant_sku, que verifique que existe
+en la nube. Como no esta contemplada, revienta la transaccion, cae al catch de
+la linea 224 y la venta completa se rechaza.
+
+Es el mismo supuesto de syncPullCatalog: que el id es la unica clave. Por eso un
+solo arreglo cubre las dos direcciones, resolver el producto por SKU ademas de
+por id con un UPSERT sobre la clave unica real.
+
+LO QUE ESTO SIGNIFICA PARA EL 26. Las tres detenidas no suben nunca mas solas, y
+las otras tres se detienen en cuatro sincronizaciones mas. Mas importante: si el
+ensayo se hace vendiendo productos que entraron por factura, ninguna venta de la
+prueba llega a la nube. Hoy funciona con el catalogo demo, y eso es justo lo que
+tapa el problema.
+
+
+LO QUE ARREGLE DE MI LADO
+
+Todo esto es frontend, ya esta probado y compilando. Lo dejo listado para que
+sepas que cambio sin tener que leer el diff.
+
+1. LAS VENTAS QUE NO SUBIERON AHORA SE PUEDEN VER. Era la duda concreta: el
+   aviso decia "hay 3 ventas que necesitan revision" y no habia donde mirarlas.
+   GET /pos/transactions ya trae sync_status, asi que en el Historial de Ventas
+   quedaron marcadas una por una, con un filtro para dejar solo esas y un aviso
+   arriba con el total. Al filtrar se abre el rango a todo el historial, porque
+   si no la tabla sale vacia y parece que no hubiera ninguna.
+
+2. LA FECHA DE LA ULTIMA SINCRONIZACION SE VE. El dato ya lo daba
+   GET /pos/status en last_synced_at, pero estaba solo en el tooltip del modo
+   tecnico: en modo visual no habia forma de saber desde cuando no se sube nada.
+   Ahora dice "se subio hace 20 minutos" bajo el indicador de conexion, en los
+   dos modos, con la fecha exacta en el tooltip.
+
+3. LA INTERFAZ DEL SII. Esto es lo que decias que se veia mal, y encontre cinco
+   cosas concretas: los estados salian en ingles crudo (PROCESSED), el metodo de
+   ingesta mostraba OCR_PDF_DTE_PARSER, el ambiente mostraba
+   CERTIFICACION_MAULLIN, los titulos de las tablas se partian en dos lineas con
+   el RUT cortado por la mitad, y los ocho titulos de arriba no entraban a 1440
+   de ancho, asi que el primero y el ultimo quedaban cortados. Todo arreglado.
+   Los codigos crudos no se perdieron: quedaron en el tooltip.
+
+4. CON TARJETA AHORA SE PUEDE IMPRIMIR EL COMPROBANTE. El modelo B esta bien y
+   no lo toque: con tarjeta no se emite boleta 39 y se entrega el voucher. El
+   problema era que ese voucher no se podia imprimir, el boton quedaba apagado,
+   o sea que al cliente no se le podia dar nada en la mano. Ahora se imprime con
+   emisor, folio interno, medio de pago, numero de transaccion, total y el texto
+   legal de la Res. 176.
+
+5. AVISO DE RUT REPETIDO EN PROVEEDORES. Si dabas de alta un proveedor con un
+   RUT que ya existia, el ON CONFLICT DO UPDATE del POST pisaba al proveedor que
+   estaba y nadie se enteraba. Ahora avisa con el nombre del que ya existe y no
+   deja guardar.
+
+6. SIGNOS DE PREGUNTA CON AYUDA. Un componente nuevo para explicar que hace cada
+   cosa al pasar el mouse. Por ahora en la caja (total a pagar y el redondeo,
+   boleta contra factura, los medios de pago) y en tendencias.
+
+7. EL ARQUEO DEL CIERRE DE CAJA TAPABA EL NUMERO ESCRITO. Al contar billetes de
+   20.000 el monto de la derecha crecia a $40.000, apretaba el campo y el numero
+   que acababas de escribir dejaba de verse. Pasaba en los dos modos. El ancho
+   estaba puesto en el input interno y no en el campo, asi que el que cedia era
+   el campo. Ahora el ancho no encoge y el monto quedo en su propia linea.
+
+Quedo en 149 pruebas pasando, 27 mas que antes, y el build limpio.
+
+
+LO QUE NECESITO DE TU LADO
+
+1. EL UPSERT POR SKU, en las dos direcciones. Es el punto de mas arriba y es el
+   unico que de verdad bloquea el ensayo.
+
+2. sync_attempts EN GET /pos/transactions. Hoy la consulta trae sync_status pero
+   no los intentos, asi que desde el frontend puedo decir que una venta no subio
+   pero no puedo distinguir la que todavia lo va a intentar de la que se rindio.
+   Es agregar una columna al SELECT.
+
+3. UNA FORMA DE REVIVIR UNA VENTA DETENIDA. Hoy la unica manera es entrar a la
+   base y poner sync_attempts en cero a mano. Con el arreglo del punto 1 las seis
+   mias deberian subir, pero el caso va a volver a pasar.
+
+4. EL MENSAJE DICE "1 ventas respaldadas". Sin concordancia en singular. Esta en
+   pos.routes.ts, donde se arma el texto de la sincronizacion.
+
+5. EDITAR Y ELIMINAR PERSONAL. Esto salio del amigo y lo confirme: el
+   administrador entra a configuracion, ve la lista de usuarios y no puede
+   cambiar ni sacar a nadie. No es que no lo haya construido, es que no existe
+   donde pegarle: en auth.routes.ts estan GET /users, POST /register y
+   PUT /password, y ningun PUT ni DELETE de usuario en todo el backend.
+
+
+DOS COSAS QUE MIRE Y NO HAY QUE TOCAR
+
+LA BOLETA CON TARJETA ESTA BIEN. El amigo noto que con transbank no salia
+boleta. Es el modelo B y es a proposito: la pasarela ya informa el debito al SII
+y emitir la 39 duplicaria el IVA debito. Ademas es configurable desde la
+pantalla de configuracion. Lo unico que faltaba era poder imprimir el voucher,
+que ya lo hice.
+
+LA NOTA DE CREDITO ESTA COMPLETA. Endpoint, DTE 61 con el nodo Referencia y
+reposicion de stock, con su pantalla en el historial. Si lo que querias decir
+era otra cosa, avisame cual.
+
+
+LO QUE QUEDA
+
+De tu lado: el upsert por SKU, los intentos en transactions, revivir una venta
+detenida, la concordancia del mensaje, y editar y eliminar personal.
+
+De mi lado: queda pendiente el conflicto de edicion que me planteo el amigo y
+que es real. Si uno vende sin internet a las 3, otro cambia el mismo dato con
+internet a las 3:30 y el primero sincroniza a las 4, hoy gana el que llega
+ultimo y queda el dato viejo. No hay marca de ultima bajada ni comparacion de
+fechas de edicion. Es el mismo nudo del punto 1 y conviene resolverlo junto,
+asi que lo hablamos antes de que ninguno lo toque.

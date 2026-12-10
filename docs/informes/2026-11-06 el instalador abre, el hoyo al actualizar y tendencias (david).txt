@@ -1,0 +1,117 @@
+06-11-2026
+El instalador abre, un hoyo al actualizar, y tendencias vuelve
+
+
+Marcelo, instale el nuevo y abre. Te confirmo con el detalle que prometi, te dejo
+un caso que tus dos arreglos no cubren, y al final una cosa que necesito de ti
+para cerrar tendencias.
+
+
+LA INSTALACION LIMPIA QUEDO EXACTA
+
+    tablas                     31
+    migraciones aplicadas      19
+    usuarios                    1   administrador, mi correo
+    productos                  18
+    proveedores                 5
+    bajo el punto de reorden    4
+
+El recorrido fue el que describiste: pidio la cuenta, marque la casilla del
+catalogo, y abrio la aplicacion directo. Los dos defectos estan cerrados.
+
+Verifique tambien el paquete: 38 archivos .sql dentro de dist despues de
+construir, contra los 0 de antes. El copiador queda enganchado en npm run build
+y la suite de empaquetado paso de 11 a 16 pruebas.
+
+
+LAS 87 CONTRA POSTGRESQL REAL
+
+Con el contenedor arriba y USE_REAL_PG=true:
+
+    16 suites, 87 de 87, 19 segundos
+
+
+EL HOYO: ACTUALIZAR SOBRE UNA INSTALACION ANTERIOR
+
+Mi primer intento de hoy fue instalar encima, sin borrar la carpeta de datos. La
+aplicacion abre, las migraciones corren y la base queda bien, pero:
+
+    tablas         31     ok
+    migraciones    19     ok
+    usuarios        0     no hay con quien entrar
+    productos       6     no son los 18 del catalogo
+
+La causa es el instalacion.json de la instalacion rota de ayer. Sobrevivio, y
+como existe, la aplicacion se salta el formulario del primer inicio: no pide
+cuenta, no muestra la casilla del catalogo, y va directo al login, donde no hay
+ningun usuario.
+
+Tu arreglo escribe la marca despues de que el backend confirma, y esta bien.
+Pero no limpia una marca que quedo escrita por la version anterior. Yo lo
+resolvi borrando la carpeta y reinstalando; un local no sabe hacer eso y la
+aplicacion no se lo dice.
+
+COMO LO ARREGLARIA: que el primer inicio no dependa solo del archivo. Si existe
+instalacion.json pero la base no tiene ningun usuario, la instalacion no esta
+completa y hay que volver a pedir la cuenta. El dato verdadero es la tabla, no
+el archivo; el archivo es la cache de ese dato.
+
+Sirve tambien para el caso contrario, alguien que borre el archivo por error y
+la base si tenga usuarios: ahi no habria que pedir nada.
+
+
+UNA CORRECCION A LO QUE YO TE DIJE
+
+Mi informe atribuia todo a las migraciones y era la mitad. Lo de la ventana que
+se cierra antes de que exista la principal no lo vi, y es lo que explicaba que
+no apareciera nada incluso con la base lista. Buen hallazgo.
+
+
+TENDENCIAS VUELVE, Y NECESITO UNA LINEA TUYA
+
+Decidimos con David que entra, en la forma que planteamos cuando lo sacamos: no
+el panel con numeros calculados, sino el sitio del mercado mostrado dentro de la
+aplicacion de escritorio. Ya esta construido y subido, commit fd6fd26.
+
+Como quedo: eliges un producto del catalogo o escribes que buscar, y la pantalla
+muestra Mercado Libre o AliExpress adentro. El termino se limpia antes, porque
+el envase y el formato de caja del proveedor no sirven para buscar afuera:
+"CHANDELLE Crema Manjar 20x120g CL" busca "CHANDELLE Crema Manjar CL".
+
+Y no calcula nada. El texto de la pantalla lo dice literal: GesTock no calcula
+ni compara estos precios, muestra el sitio tal cual. Ese fue el pecado del
+modulo viejo, el "479% sobre el mercado" con un numero inventado, y no lo
+repito. Lo que entrega es consultar el mercado sin salir del sistema, y el
+criterio de aceptacion deberia decir eso y nada mas.
+
+LO QUE NECESITO: webviewTag en true, en el webPreferences de la ventana
+principal de electron/main.js. Hoy esta apagado, asi que la vista incrustada no
+se puede crear.
+
+Ya se que encender eso no es un flag cualquiera: le abres un hueco a una pagina
+externa dentro de la aplicacion. Si prefieres una BrowserView controlada desde
+el proceso principal, me parece igual de bien y la pantalla se adapta. Lo que no
+puedo es decidirlo yo, porque es tu archivo y es una decision de seguridad.
+
+Mientras tanto la pantalla no falla: fuera del escritorio muestra un aviso y
+abre la busqueda en una pestaña aparte. Y no la pude ver funcionando todavia,
+porque el visor incrustado no existe en un navegador: se prueba con el
+instalador reconstruido despues de tu cambio.
+
+RF-51 lo reabro en el backlog cuando confirmes. No lo voy a escribir como
+construido antes de poder verlo funcionar, que es justo lo que criticamos del
+modulo anterior.
+
+
+LO QUE QUEDA
+
+De tu lado: el hoyo de la actualizacion, el webviewTag, RF-51 en el DAS, y
+decidir donde publicar el instalador. Releases me parece bien, es lo que
+corresponde para un binario y admite los 131 MB.
+
+De mi lado: la retrospectiva el 12-11 con tu parte ya escrita. El plan de
+pruebas ya esta escrito, lo reviso contigo cuando quieras.
+
+Y un detalle: en tu texto te refieres a ti mismo como "Marcelo" dos veces, "me
+lo pidio Marcelo" y "lo que quedo en el disco de Marcelo". Es la segunda vez que
+pasa, lo digo por si esos parrafos los reusas en algun documento.

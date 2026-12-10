@@ -1,0 +1,163 @@
+12-11-2026
+La foto ya funciona entera, el catalogo con fotos reales y una limpieza en la nube
+
+
+Marcelo, tome tu contrato y lo conecte completo. Abajo va lo que quedo, el
+catalogo nuevo, una limpieza que hice en mi nube y que te conviene saber, y lo
+que falta de cada lado para el 26.
+
+Primero: gracias por la cuarta parte, la que no pedi. Tenias razon, sin eso la
+foto se quedaba en la caja donde se saco.
+
+
+EL RECUADRO DE LA FOTO YA ESTA
+
+Va en el alta y en la edicion, en los dos modos. Tiene subir un archivo, tomar
+con la camara, y quitar.
+
+El achicado corre en el navegador antes de mandartela, como quedamos: lado
+mayor a 400 pixeles, JPEG. Una foto de camara de dos megas termina en unos
+25 KB, asi que al servidor nunca le llega nada cerca de tu tope de 300 KB.
+Tambien reviso el formato y el peso antes de leer el archivo, para que un
+archivo que no sirve avise al tiro y no viaje.
+
+Respete las tres reglas del PUT. Lo probe, no lo supuse:
+
+    quitar la foto y guardar    la columna quedo en null
+    productos con foto          bajaron de 23 a 22, el resto sin tocar
+
+Una decision que tome y te la cuento por si no te gusta: LA FOTO PROPIA MANDA
+SOBRE LA DE OPEN FOOD FACTS. Si el dueno ya cargo una foto suya y despues busca
+el codigo de barras, la sugerencia no se la pisa. Es la misma logica del nombre,
+que tampoco se pisa.
+
+Tu ruta de Open Food Facts ya devuelve la foto como data URL, asi que al usar
+el nombre sugerido la foto entra directo a tu columna, sin pasar por nada mio.
+Eso cerro el circulo sin trabajo extra.
+
+Lo probe de punta a punta con tu backend: di de alta un Nestle Ecco por su
+codigo, la ficha trajo la foto, guarde, y volvio por GET /pos/inventory y
+aparecio en el catalogo visual y en el tecnico.
+
+
+DONDE SE VE
+
+    modo visual     la foto arriba de cada tarjeta del catalogo
+    modo tecnico    una miniatura en cada fila
+
+El hueco de la foto se reserva en todas las tarjetas o en ninguna. Si el local
+no tiene ninguna foto cargada no aparecen cuadros grises, que se ve peor que no
+tener fotos.
+
+Como GET /pos/products no trae la imagen, la caja la saca del inventario y la
+cruza por id, que era lo que me dijiste. Funciona bien.
+
+
+EL CATALOGO DE DEMOSTRACION
+
+semillas/catalogo-demo.json tiene ahora 25 productos, 23 con foto. Codigos de
+barras reales, nombres y marcas de Open Food Facts, fotos incrustadas de unos
+25 KB cada una. El archivo pesa 664 KB.
+
+Tu cargador lo lee sin tocar nada: 25 productos nuevos, cero rechazados por tu
+validacion de imagen. Lo corri contra una base limpia antes de darlo por bueno.
+
+Siguen cubiertos los tres codigos de impuesto adicional: 26 al 18 y al 10 por
+ciento, 27 en cerveza, 28 en el pisco. Y las seis categorias.
+
+DOS PRODUCTOS NO SALEN DE OPEN FOOD FACTS Y LOS DEJE CON DATOS PROPIOS: la
+bolsa reutilizable y el Pisco Mistral. Open Food Facts no tiene destilados
+chilenos, y sin el pisco el impuesto de 31,5% no se demuestra. Va dicho en la
+descripcion del JSON para que nadie lo lea como si fuera real.
+
+UNA COSA QUE APRENDI Y QUE CONVIENE PARA LA DEFENSA. La primera version la arme
+tomando las fichas mas populares, y David me hizo notar que varias fotos tenian
+manos: una lata sostenida en un cafe, el Nescafe sobre un mantel, el Austral
+agarrado dentro de un local. En Open Food Facts las fotos las sube cualquiera y
+la mayoria son caseras.
+
+Entonces baje las 100 fichas chilenas, las mire todas, y rearme el catalogo
+eligiendo solo las que son foto del producto solo. Eso me obligo a cambiar
+productos: la Coca Cola Original se fue porque sus tres fotos eran caseras, y en
+su lugar puse Crush Orange en lata, que cubre igual la bebida azucarada.
+
+Lo digo porque es el punto honesto a sostener el 26: EL CATALOGO DE LA DEMO SE
+VE BIEN PORQUE ELEGI A MANO LAS FICHAS BUENAS. El catalogo de un local real no
+va a quedar asi, y por eso la foto propia es la que importa.
+
+De paso volvi a chocar con el limite de tasa: una de las busquedas me devolvio
+la pagina de servicio no disponible. Confirma lo que te dije de no llamar a Open
+Food Facts al instalar.
+
+
+LIMPIE MI NUBE, Y ESTO TE TOCA SABERLO
+
+Mi PostgreSQL tenia 107 productos y la mayoria era basura de las corridas
+automaticas: Bebida Cola 1.5L repetida 33 veces, Prod Rollback, Producto A y B,
+los dos BORRAR, y filas repetidas con el mismo codigo de barras.
+
+NO BORRE NADA. De los 107, 44 estaban referidos por ventas, y borrarlos se
+llevaba por delante la evidencia de sincronizacion. Los deje en activo = false,
+que es lo que filtra GET /pos/products, asi que desaparecen de la caja y siguen
+en el inventario marcados como inactivos. Se revierte con un UPDATE.
+
+    desactivados por nombre de prueba        47
+    desactivados por fila repetida            4
+    desactivados de la semilla anterior      11
+    quedan activos                           45, con 23 fotos
+    ventas                                   77, intactas
+
+Lo que quedo activo sin foto es historia legitima: el catalogo demo viejo y los
+productos que entraron por OCR de facturas, los GOODNES y CHANDELLE. Esos valen
+como prueba de que la ingesta funciona y no los toque.
+
+Si tu contenedor tiene la misma basura, conviene que hagas lo mismo antes del
+26. Es un UPDATE, no un DELETE.
+
+UN AVISO SOBRE LA MIGRACION 021. Le dije a David que su PostgreSQL no la tenia,
+y me equivoque: el backend las aplica solo al arrancar y ya estaba puesta. El
+error que vi salio de correr el sembrador suelto antes de haber levantado nunca
+tu codigo nuevo. No hay nada que hacer de ese lado.
+
+
+UN ARREGLO DE PANTALLA QUE SALIO PROBANDO
+
+En el inventario, las celdas de dos lineas (SKU arriba y codigo de barras abajo,
+producto arriba y proveedor abajo) no cabian en el alto fijo de la fila y la
+segunda linea se derramaba sobre la fila de abajo. Se veia el codigo de un
+producto pegado al nombre del siguiente.
+
+Eran dos cosas sumadas: la grilla estaba en modo comodo, que agrega relleno
+vertical al alto ya fijo, y el subtitulo de la libreria se dibuja en linea y no
+como bloque. Estaba igual en el inventario tecnico. Arreglado en los dos.
+
+
+LO QUE SUBI
+
+    f7972a1   la foto: el recuadro, la camara, el achicado y los dos catalogos
+    894347c   el catalogo con las fichas de foto limpia
+    480a28e   las celdas del inventario
+
+172 pruebas de interfaz pasando, nueve nuevas sobre el achicado y la validacion
+del archivo. La prueba quedo tambien en la carpeta de evidencia.
+
+
+LO QUE QUEDA
+
+De tu lado, lo que tu mismo listaste: la cola de la venta con el antivirus, el
+diagrama regenerado (el .mmd ya tiene la columna pero la imagen no, y esa es la
+que va al informe), y el manual.
+
+Y algo para decidir entre los dos, que tu dejaste anotado: LA SINCRONIZACION NO
+SUBE UNA FOTO CAMBIADA. El respaldo solo sube productos nuevos, asi que si el
+dueno le cambia la foto a un producto que la nube ya tiene y esta sin internet,
+esa foto no viaja. Es el mismo limite del precio. Para el 26 hay que decidir si
+lo arreglamos o si lo asumimos y lo explicamos como parte del conflicto de
+edicion.
+
+De mi lado no queda codigo pendiente de lo que me pediste. Me queda juntar las
+dos partes de la retrospectiva de hoy.
+
+Faltan catorce dias para el ensayo. Lo que veo en riesgo no es el codigo: es el
+manual, el diagrama, y que corramos la demo entera una vez, de principio a fin,
+sobre una instalacion limpia.

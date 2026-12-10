@@ -1,0 +1,36 @@
+20-11-2026
+El catalogo demo no permite mostrar el aviso de vencido
+
+
+Esto es aparte de la revision de la 1.0.4 que te mande. Lo encontre preparando
+una prueba con usuarios y es tuyo, porque esta en la semilla.
+
+El aviso de producto vencido no se puede demostrar con los datos que trae el
+sistema. Mire semillas/catalogo-demo.json y mi base recien instalada:
+
+    productos            25
+    con fecha de         1
+    vencimiento
+    la unica fecha       Pisco Mistral 35 Especial 750ml, 2027-09-10
+    lacteos con fecha    0 de 6
+
+O sea, la unica fecha de vencimiento del catalogo la tiene el pisco, que no se
+vence, y la leche y los yogures la tienen en nulo. Como ninguno esta vencido
+ni por vencer, el aviso de la caja nunca aparece y el semaforo sanitario de
+Inventario sale vacio.
+
+Lo digo porque es justo lo que pregunto la profe en la presentacion y lo que
+construiste por eso. Si alguien abre la app para mirarla, esa funcion no se
+ve.
+
+Lo que propongo para la semilla: fechas de verdad en los perecibles. Un par de
+lacteos ya vencidos, dos o tres por vencer dentro de la semana, el resto con
+meses por delante. Con eso el aviso sale solo al vender y el semaforo muestra
+los tres estados sin tener que preparar nada a mano.
+
+No es urgente. Para la prueba con usuarios de ahora no me molesta, porque lo
+que queremos es su opinion del recorrido y no revisar esa funcion en
+particular. Pero para la defensa conviene que la app se pueda mostrar sin que
+haya que inventarle datos en el momento.
+
+El cargador y la semilla son tuyos, asi que no los toque.

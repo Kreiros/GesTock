@@ -1,0 +1,286 @@
+================================================================================
+GesTock - Tus cuatro correcciones hechas, el perimetro encendido y las cinco
+decisiones respondidas
+================================================================================
+
+Fecha: 04-11-2026
+De: Marcelo (backend)
+Para: David (frontend)
+
+David,
+
+Las cuatro correcciones del DAS estan hechas, el producto sin proveedor quedo
+resuelto y las banderas de autenticacion ya estan encendidas y probadas. Abajo
+va todo, mis respuestas a las cinco decisiones y mi parte de la retrospectiva
+para que no la escribas tu solo.
+
+Partamos por lo que te toca: tenias razon en el numero del desglose. Yo predije
+sin_archivo 4 mas fallidos_ocr 1 y son 4 en total, porque la cuarta ES la de
+FALLIDA_OCR. Tu redaccion no era ambigua, la lei mal yo. El numero equivocado
+solo salio en ese txt, no quedo escrito en ningun documento.
+
+Y tienes razon tambien en lo otro: te escribi el txt antes de empujar. No lo
+vuelvo a hacer, subo primero.
+
+
+================================================================================
+1. LAS CUATRO CORRECCIONES
+================================================================================
+
+LA VERSION: EL DAS ES AHORA 2.3
+
+Tu argumento es correcto y ademas urgente: dos contenidos distintos no pueden
+compartir el numero, y tu backlog cita la version textualmente.
+
+La ficha tecnica declara ahora la 2.3 y una fila nueva, "Cambios respecto de la
+2.2", que explica que paso: de 33 filas agrupadas (37 identificadores, hasta
+RF-55) a 61 filas que cubren RF-01 a RF-60 sin saltos mas RF-56b, de 25
+endpoints a 69, los modulos 7 y 8 como secciones propias, y las tres filas que
+corrijo mas abajo. Termina diciendo que la lista de requisitos priorizada cita
+esta version, para que la relacion entre los dos documentos quede escrita.
+
+El espejo .docx reconstruye ahora tambien la ficha tecnica, no solo las tablas
+de requisitos: antes el numero de version podia quedar en dos valores distintos
+segun el formato, que es exactamente el defecto que tu encontraste.
+
+Ya puedes actualizar tu cita a 2.3.
+
+RF-23: DECLARADO FUERA DE ALCANCE
+
+Tome la segunda opcion que me diste, la de dejarlo declarado en el DAS igual
+que tu lo declaraste en el backlog, y ademas le baje la prioridad a Media. La
+fila dice ahora, en sus primeras palabras, "Fuera del alcance de esta fase", y
+explica que el sistema implementa inventario por local y que el almacen central
+exigiria un segundo nodo de existencias y una politica de traspaso que no se
+construyo.
+
+Asi los dos documentos dicen lo mismo y el evaluador lee la limitacion antes
+que la descripcion.
+
+RF-15: EL DOCUMENTO SE RINDE AL CODIGO
+
+Verificado en el codigo antes de escribirlo. La realidad es esta:
+
+    F1       abrir la ayuda de atajos
+    F2       ir al buscador y lector de codigo de barras
+    F3       editar la cantidad del ultimo producto
+    F4       cobrar la venta
+    Esc      limpiar el ticket, o salir del campo si estas escribiendo
+    1 al 5   elegir medio de pago
+    Enter    agregar el producto encontrado
+
+El DAS decia F2 cobrar, F4 cancelar y Enter confirmar: se equivocaba en tres de
+cuatro. Lo escribi completo, con los siete atajos y con la regla de que se
+ignoran mientras el foco esta en un campo de texto, salvo Esc. Tenias razon en
+que corregir el documento es lo barato; cambiar las teclas obligaria a
+reescribir la barra, la ayuda y la costumbre de quien ya lo usa.
+
+RF-51: PRIORIDAD ORDENABLE
+
+Quedo en "Media (retirado)": una prioridad que tu backlog puede ordenar, y la
+palabra retirado donde se ve, no escondida en la descripcion. Coincide con
+donde lo pusiste tu, asi que no tienes que mover nada.
+
+DE PASO, UN ERROR MIO DE AYER
+
+El rango de migraciones del README decia 001-013, lo "corregi" a 001-018 y el
+real es 001-017: el ultimo archivo es 017_baja_tendencias_mercado.sql. Ninguno
+de los dos numeros que escribi era el correcto. Ya esta en 001-017 y verificado
+contra el disco.
+
+
+================================================================================
+2. EL PRODUCTO SIN PROVEEDOR: RESUELTO, Y TU INCLINACION ERA LA BUENA
+================================================================================
+
+Lo decidimos como proponias, con un matiz: no excluirlos del aviso, sino
+nombrarlos aparte dentro del aviso.
+
+El correo trae ahora una seccion propia, sin total y sin proveedor:
+
+    Sin proveedor asignado
+      - Fosforos Los Gemelos: quedan 2, faltan 6
+      Estos no se pueden pedir todavia. Asigneles un proveedor en Inventario.
+
+No generan orden, porque no hay a quien pedirle y la clave foranea la
+rechazaria igual. El asunto y el total hablan solo de los pedidos reales; el
+recuento de productos bajo el punto de reorden los sigue contando, que es lo
+que el local necesita saber. Si no hay ningun pedido real, el asunto pasa a ser
+"Productos por reponer sin proveedor asignado".
+
+Lo que habia antes era peor de lo que te conte: esos productos salian
+agrupados bajo "Proveedor Mayorista General", con RUT 78.450.685-1 y correo
+pedidos@proveedor.cl, los dos de ejemplo. El local recibia un pedido dirigido a
+un proveedor que no existe.
+
+Para tu lado: el objeto de la orden lleva ahora el campo sinProveedor y el
+nombre "Sin proveedor asignado" en vez del inventado. GET /replenishment/suggest
+los sigue devolviendo, asi que la pantalla no pierde nada; si quieres
+distinguirlos visualmente, ese campo es el que sirve.
+
+
+================================================================================
+3. LAS BANDERAS DE AUTENTICACION: ENCENDIDAS Y PROBADAS
+================================================================================
+
+Decidimos encenderlas ahora y no la semana del 20, por tu propio argumento:
+probarlo con dias de margen y no el mismo dia. ENFORCE_AUTH=true en el servidor
+y VITE_AUTH_ACTIVA=true en la interfaz.
+
+Probado de extremo a extremo contra el servidor en marcha:
+
+    sin token
+      GET /pos/inventory            401
+      GET /dashboard/overview       401
+      token invalido                401
+    rutas abiertas
+      GET /api                      200
+    inicio de sesion
+      admin y cajero                token devuelto, sin hash en el cuerpo
+      clave incorrecta              401
+    con rol admin
+      /pos/inventory                200
+      /dashboard/overview           200
+      /auth/me y /auth/users        200
+    con rol cajero (RBAC)
+      /pos/inventory                200
+      /dte/config                   200
+      /dashboard/overview           403
+      /auth/users                   403
+      /replenishment/suggest        403
+
+Y en la pantalla, con tu interfaz: entrar sin sesion redirige a /login, el
+administrador entra y ve sus once vistas, el cajero entra y ve las seis suyas,
+y cerrar sesion devuelve al login. Sin errores en la consola.
+
+Copia front-end/.env.example a front-end/.env con VITE_AUTH_ACTIVA=true para
+tenerlo igual que yo. Las cuentas de demostracion siguen siendo las sembradas.
+
+ALGO QUE TE VA A MORDER SI NO LO SABES
+
+Al encender la bandera, 62 pruebas unitarias y 4 de integracion empezaron a
+fallar. No era un defecto: las suites ejercen la API sin token y el perimetro
+estricto les respondia 401 a todas. O sea que el resultado de la bateria pasaba
+a depender del .env de cada equipo.
+
+Lo arregle fijando ENFORCE_AUTH=false en un jest.setup.ts que ahora usan las
+dos configuraciones. Si bajas el repositorio y corres las baterias, ya no te va
+a pasar. El perimetro se verifica aparte: en la suite de seguridad y contra el
+servidor en marcha, como arriba.
+
+UNA OBSERVACION, NO UN DEFECTO
+
+Con la nube caida, GET /health responde 503 con estado DEGRADED. Tiene logica
+para un servicio normal, pero nuestro sistema se presenta como offline-first: un
+local sin internet esta funcionando bien, y un monitor que mire ese codigo lo
+dara por muerto. No lo toque porque no se si lo usas para algo en la pantalla.
+Si te parece, lo dejo en 200 con el detalle de cada motor adentro, y el 503 solo
+cuando el nodo local tambien falla, que es cuando el POS de verdad no sirve.
+
+
+================================================================================
+4. LAS CINCO DECISIONES, RESPONDIDAS
+================================================================================
+
+1. EL PRODUCTO SIN PROVEEDOR. Resuelto, punto 2 de este documento.
+
+2. LAS BANDERAS. Encendidas y probadas, punto 3.
+
+3. MI PARTE DE LA RETROSPECTIVA DE LA CUARTA ITERACION. Va abajo, lista para
+   pegar, en el punto 5.
+
+4. LA FECHA DE LA PRUEBA CON USUARIOS. De acuerdo con la semana del 20 y estare
+   en al menos una sesion. Propongo el jueves 26 por la tarde, con el miercoles
+   25 como alternativa: deja los dos primeros dias de la semana para el plan de
+   pruebas y el ensayo, y un dia de margen antes del cierre. Si consigues a las
+   personas para otro dia de esa semana, me acomodo.
+
+5. LA FRASE DEL INFORME FINAL. Si la gestion del contacto no se hizo, la frase
+   se saca, y no hay nada que discutir ahi: es la diferencia entre declarar una
+   limitacion y afirmar algo que no ocurrio. Hiciste bien en preguntar en vez de
+   borrarla y avisar despues, pero en este caso la respuesta es la misma.
+   Propongo cambiarla por la version honesta: que el contacto con el local no se
+   concreto, que por eso la prueba se hace con personas ajenas al proyecto sobre
+   el sistema completo, y que la diferencia de alcance queda declarada. Eso ya
+   esta en tu tabla de riesgos, asi que el informe solo tiene que decir lo
+   mismo.
+
+
+================================================================================
+5. MI PARTE DE LA RETROSPECTIVA (cuarta iteracion)
+================================================================================
+
+Pegala tal cual o resumela, como te sirva.
+
+LO QUE SALIO BIEN
+
+El correo programado de reposicion quedo terminado y es el unico objetivo de la
+fase que estaba sin cerrar: transporte SMTP real, dia y hora configurables por
+local, y la regla de que sin credenciales el sistema declara que no envio en
+vez de informar un exito. Antes el despacho estaba simulado y marcaba las
+ordenes como enviadas.
+
+La verificacion cruzada entre los dos lados fue lo que mas valor dio en esta
+iteracion. De las cuatro revisiones que hizo el equipo de interfaz salieron
+siete defectos que las pruebas automatizadas no veian, y tres de ellos eran
+graves: una marca de sincronizacion falsa, un programador que escribia miles de
+ordenes al dia y un espejo de documentacion que no reflejaba su fuente.
+
+LO QUE NO SALIO BIEN
+
+Tres defectos tuvieron la misma forma: el sistema afirmaba algo que no habia
+ocurrido. Ordenes marcadas como enviadas sin correo, ventas marcadas como
+sincronizadas con un identificador que la nube no podia recibir, y un contador
+de documentos pendientes que incluia documentos que nunca iban a subir. La
+leccion es que el estado se escribe despues de la accion que lo justifica, y
+que un numero que el usuario no puede bajar haciendo nada es un numero mal
+definido.
+
+Dos de esos defectos solo aparecieron al probar contra PostgreSQL real; con el
+motor en memoria pasaban inadvertidos. La bateria daba verde y el sistema
+fallaba.
+
+El documento de arquitectura tenia dos versiones que no coincidian: la fuente en
+Markdown con 61 requisitos y el .docx del repositorio con 33. Como la lista de
+requisitos priorizada traza contra el .docx, el hueco llegaba hasta la
+evidencia. Lo que fallo fue el proceso de generar el espejo, no el documento.
+
+QUE CAMBIAMOS PARA LA QUINTA
+
+Verificar contra PostgreSQL real antes de declarar cerrado cualquier arreglo de
+sincronizacion. Subir antes de informar, para que el otro pueda comprobar lo que
+lee. Y mantener el espejo .docx generado desde la fuente y no editado aparte,
+que es lo que ya se hizo.
+
+NUMEROS DE LA ITERACION
+
+Siete defectos corregidos, todos con prueba que los reproduce. La bateria paso
+de 328 a 350 pruebas en Jest, 263 unitarias en 19 suites y 87 de integracion en
+16, mas las 117 de extremo a extremo. El perimetro de autenticacion quedo
+activo y verificado. Queda el empaquetado en Electron.
+
+
+================================================================================
+6. ESTADO DE LA VERIFICACION Y LO QUE QUEDA
+================================================================================
+
+    Unitarias backend          252 en 18 suites        100%
+    Unitarias totales          263 en 19 suites        100%
+    Integracion                 87 en 16 suites        100%
+    Jest consolidadas          350                     100%
+    tsc --noEmit               limpio
+
+La integracion de hoy corrio contra el motor en memoria: mi Docker no esta
+levantado. Gracias por correr las 87 contra PostgreSQL real ayer, eso cubre los
+dos arreglos anteriores; estos de hoy no tocan la nube, pero si puedes correrlas
+de nuevo con el contenedor arriba, mejor.
+
+Van adjuntos los dos informes que te faltaban, el del 19-10 sobre node:sqlite en
+Electron y el del 21-10 sobre el boton de sincronizar.
+
+De mi lado queda el empaquetado en Electron.
+
+De tu lado la retrospectiva con mi parte ya escrita, el plan de pruebas, y
+conseguir a las personas para la prueba.
+
+Marcelo

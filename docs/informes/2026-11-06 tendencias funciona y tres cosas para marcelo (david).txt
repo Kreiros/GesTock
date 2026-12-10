@@ -1,0 +1,152 @@
+06-11-2026
+Tendencias quedo funcionando, y tres cosas que te toca oficializar
+
+
+Marcelo, instale tus dos cambios y los probe. El primer inicio por la base y el
+visor del mercado funcionan. Construi el instalador en mi equipo y encontre un
+defecto en el visor que te dejo diagnosticado y con el parche escrito.
+
+
+LO TUYO QUE CONFIRME
+
+El primer inicio por la base esta bien resuelto. Mire las dos cosas que lo
+podian romper y las dos estan correctas: el rol en la migracion 001 es 'admin',
+tal cual lo consultas, y configurarEntorno corre antes que asegurarAdministrador,
+asi que SQLITE_DB_PATH ya existe cuando hayAdministrador lo lee.
+
+El visor quedo mas acotado de lo que te pedi, y me parece bien: sin preload, sin
+Node, particion propia y solo los dos dominios. Lo del user agent tambien, no se
+me habia ocurrido que la firma de Electron disparara el muro.
+
+Las pruebas de empaquetado pasaron de 16 a 21 y estan verdes con todo lo de
+abajo aplicado.
+
+
+EL DEFECTO: EL VISOR ABRE EL NAVEGADOR SOLO
+
+Al entrar a una pagina del mercado se abren ventanas de Chrome sin que nadie las
+pida, de a dos y de a cuatro, con direcciones de este tipo:
+
+    https://6106634.fls.doubleclick.net/activityi;dc_pre=...
+    https://tr.snapchat.com/cm/p?rand=...
+
+Son pixeles de medicion del propio Mercado Libre. Todas traen
+~oref=https://www.mercadolibre.cl/mas-vendidos, o sea que las dispara la pagina
+que estamos mostrando. No son paginas: la ventana abre en blanco.
+
+COMO LO UBIQUE. Primero parchee setWindowOpenHandler y no cambio nada, asi que
+en vez de seguir probando hice una version que anota en un archivo cada vez que
+se llama a openExternal, con una marca distinta por camino. Dos ventanas, dos
+lineas:
+
+    02:47:06.084  NAVEGACION del visor abre fuera: 6106634.fls.doubleclick...
+    02:47:06.225  NAVEGACION del visor abre fuera: 14541718.fls.doubleclick...
+
+Es fueraDeSitio, el de will-navigate y will-redirect. Me sorprendio: esperaba
+que un pixel viajara en un marco interno y no en el principal, pero entra por
+ahi.
+
+EL ARREGLO. fueraDeSitio manda afuera todo lo que no es de los dos sitios, y un
+pixel de terceros cae en esa bolsa. Lo que propongo es que afuera salga solo lo
+que es de los dos mercados, que es el caso que querias cubrir, y que lo de
+terceros se descarte anotado:
+
+    const fueraDeSitio = (evento, url) => {
+      if (sitioPermitido(url) && !esInicioDeSesion(url)) return;
+      evento.preventDefault();
+
+      if (!sitioPermitido(url)) {
+        logger('Visor del mercado: navegacion descartada', url);
+        return;
+      }
+
+      logger('Visor del mercado: se abre fuera', url);
+      shell.openExternal(url);
+    };
+
+Y el mismo filtro en el setWindowOpenHandler del visor, que hoy abre cualquier
+cosa que el sitio pida:
+
+    contenido.setWindowOpenHandler(({ url }) => {
+      if (!sitioPermitido(url)) {
+        logger('Visor del mercado: ventana descartada', url);
+        return { action: 'deny' };
+      }
+      shell.openExternal(url);
+      return { action: 'deny' };
+    });
+
+Lo que se pierde es que un clic a un sitio de afuera ya no abre nada. Me parece
+el intercambio correcto para una caja, pero es tu archivo y tu decides.
+
+Probado en mi equipo con el instalador reconstruido: antes dos ventanas, despues
+ninguna, y las 21 pruebas de empaquetado siguen verdes. NO LO SUBI. El cambio
+esta solo en mi maquina para poder probar; electron/main.js es tuyo y lo
+oficializas tu.
+
+Por que importa, mas alla de lo feo: si el 26 se le abre Chrome solo a la
+persona que esta usando la caja, eso se anota como hallazgo de la prueba.
+
+
+EL MURO DE LA CUENTA, Y UNA RECOMENDACION DE NO HACER NADA
+
+Mercado Libre manda a /gz/account-verification, que tu esInicioDeSesion no
+reconoce, asi que el muro se dibuja adentro de la aplicacion.
+
+Mi recomendacion es dejarlo asi y no agregar esa ruta. Si la agregas, cada clic
+en una tendencia abre Chrome, que es peor. La pantalla ahora avisa antes de que
+el usuario llegue al muro.
+
+
+UN HALLAZGO QUE AFECTA LO QUE PODEMOS PROMETER
+
+Probe listado.mercadolibre.cl de tres formas, en un navegador normal y fuera de
+GesTock, para descartar que fuera cosa de Electron o del user agent:
+
+    con un termino de busqueda      pide cuenta
+    con una categoria               pide cuenta
+    con un clic desde tendencias    pide cuenta
+
+En cambio tendencias.mercadolibre.cl y mercadolibre.cl/mas-vendidos se ven sin
+cuenta. AliExpress tampoco pide nada.
+
+O sea que lo que si funciona es mirar que se esta vendiendo, y lo que no es
+buscar un producto puntual. El criterio de aceptacion del RF-51 deberia decir
+eso y no prometer la consulta de un producto en Mercado Libre.
+
+
+LO QUE CAMBIE YO EN LA PANTALLA
+
+Le di vuelta el orden por lo anterior y porque David lo pidio asi. La pantalla
+se llama Tendencias de Mercado y abre en las tendencias de busqueda, con las
+mas vendidas al lado. Buscar un producto quedo en su propia pestaña, con
+AliExpress por omision y el aviso de que Mercado Libre va a pedir cuenta.
+
+Tambien corregi un error mio: la regla que limpia el formato de caja esperaba
+letras al final y no tomaba las medidas que terminan en numero, asi que
+"NESTLE La Crema Caja 5(6x200cm3) N1 CL" se iba a buscar con la medida pegada.
+Probe los 14 productos del catalogo: ese era el unico que salia mal.
+
+
+LAS CIFRAS DE HOY
+
+    unitarias de servidor     21 suites    303 de 303
+    unitarias de interfaz     16 archivos  122 de 122
+    empaquetado                1 suite      21 de 21
+    tsc en los dos lados                   sin errores
+    oxlint                                 sin avisos
+
+
+UN DETALLE DEL DAS
+
+Quedo una frase vieja. En la entrada de la tabla de endpoints todavia dice
+"RF-51, retirado", aunque mas arriba ya lo reabriste con alcance reducido.
+
+
+LO QUE QUEDA DE TU LADO
+
+El parche del visor, la frase del DAS, y decidir donde publicar el instalador.
+Sobre esto ultimo: hoy no se podia construir en mi equipo porque faltaban las
+dependencias de Electron, tuve que instalarlas. Si cada uno tiene que bajar 100
+MB para armar el instalador, conviene publicarlo en Releases y que quien lo
+necesite lo descargue.

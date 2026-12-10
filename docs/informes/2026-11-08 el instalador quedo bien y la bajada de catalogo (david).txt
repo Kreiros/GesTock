@@ -1,0 +1,202 @@
+08-11-2026
+El instalador quedo bien, y una bajada de catalogo que falla callada
+
+
+Marcelo, instale el tuyo del 07-11 y revise el paquete por dentro. Esta todo lo
+que pediste y funciona. Lo que traigo es un defecto nuevo que encontre mirando
+tu nube contra mi base, mas una lista de cifras que no cuadran en los
+documentos.
+
+
+LO QUE VERIFIQUE DEL INSTALADOR
+
+Abri el app.asar y comprobe el contenido, no solo que la aplicacion arrancara:
+
+    parche del visor               el tuyo, con tus comentarios
+    archivos .sql en el paquete    38
+    filtro de navegacion           presente
+    pantalla de tendencias         completa
+    arreglo de la medida 6x200cm3  presente
+
+Y sin querer probe tu otro arreglo: instale ENCIMA de la instalacion anterior,
+sin borrar nada, y abrio con mi cuenta y mis 18 productos. El instalacion.json
+seguia siendo el de ayer. Ese es justo el camino que antes me dejaba en un login
+sin nadie con quien entrar. hayAdministrador funciona.
+
+El estado quedo asi: 31 tablas, 19 migraciones, 1 usuario, 18 productos, 5
+proveedores, 6 ventas sin pendientes, y 0 ordenes sugeridas, o sea que lo del
+programador sigue cerrado.
+
+
+EL DEFECTO: LA BAJADA DEL CATALOGO FALLA Y NO SE NOTA
+
+Con el contenedor arriba, tu nube tiene 21 productos de nuestro comercio y mi
+instalacion limpia tiene 18. Le di a Sincronizar y segui con 18. Fui a ver por
+que.
+
+La bajada reconoce el producto SOLO POR ID:
+
+    SELECT * FROM productos WHERE id = ? AND tenant_id = ?
+
+De los 21 de la nube, 10 ya estaban por id, 3 entrarian bien, y 8 son el mismo
+producto que ya tengo pero con otro UUID y el mismo SKU. Entraron a la nube por
+el camino de las facturas, con identificador generado, y el catalogo de
+demostracion los vuelve a sembrar con el suyo.
+
+Como no los reconoce, intenta insertarlos, y choca contra el indice unico.
+Reproducido sobre una copia de mi base, con los datos de hoy:
+
+    productos en la nube          21     en mi base  18
+    insertados antes de reventar   3
+    lo revienta                    NESTLE La Crema Caja 5(6x200cm3) N1 CL
+    error                          UNIQUE constraint failed:
+                                   productos.tenant_id, productos.sku
+    tras el rollback              18
+
+Los 11 van en una sola transaccion, asi que se deshacen tambien los 3 que si
+habian entrado.
+
+Y LO PEOR NO ES QUE FALLE, ES QUE NO SE VE. En pos.routes.ts cerca de la linea
+926 la bajada esta envuelta en un catch que la registra como aviso, de modo que
+la pantalla dice que sincronizo bien. Ademas no se guarda marca de ultima
+bajada, asi que reintenta los 21 en cada sincronizacion y vuelve a fallar igual.
+
+Te lo mando antes de tocarlo porque es tu modulo. Lo que yo haria son dos cosas:
+que la bajada reconozca el producto por SKU ademas de por id, con un UPSERT
+sobre la clave unica en vez de un INSERT a ciegas; y que el fallo de la bajada
+no se trague como aviso, porque hoy decimos "sincronizado" habiendo fallado.
+
+Esto es el espejo de lo que te reporte el 29-10 con la clave foranea de
+detalle_venta: arreglaste la subida y la bajada quedo con el mismo hueco.
+
+
+HAY BASURA EN LA NUBE
+
+Entre los productos de nuestro comercio hay uno llamado:
+
+    BORRAR - prueba automatica
+
+Si arreglamos la bajada antes del 26, ese producto aparece en la caja delante de
+la persona que este probando. Hay que borrarlo de PostgreSQL, no de local.
+
+
+CIFRAS QUE NO CUADRAN EN LOS DOCUMENTOS
+
+Revise las filas de la tabla de la profesora que dicen "Si, existe y tiene
+contenido". Ella comprobo que el archivo existiera, no que estuviera al dia.
+Cuatro tienen problemas, y los dos primeros se verifican en diez segundos.
+
+1. ESTADO ACTUAL PROYECTO. Las etiquetas estan cruzadas:
+
+       Tasa de Aprobacion Pruebas Unitarias 100% (87/87)
+       Tasa de Aprobacion Pruebas Integracion 100% (60/60)
+
+   El 87 es el numero de integracion, no de unitarias. El 60 no corresponde a
+   nada actual. Hoy son 316 unitarias y 87 de integracion.
+
+2. EL DIAGRAMA ENTIDAD-RELACION LE FALTA UNA TABLA. Compare las 29 entidades del
+   .mmd contra el esquema real de PostgreSQL:
+
+       en la nube pero no en el diagrama:  SII_ENVIOS
+
+   Es la tabla de los sobres del SII, la que esta detras del panel de envio.
+   Entro en una migracion posterior. El encabezado del diagrama dice "Generado
+   desde el esquema real", asi que esa frase ya no se sostiene.
+
+3. LOS INFORMES DE BATERIA TRAEN CIFRAS VIEJAS, y el de frontend reporta numeros
+   que no son suyos: dice "Pruebas Unitarias Jest: 314 de 314 (22 suites)", que
+   es el total del backend y ademas quedo en 316. Las 122 de Vitest, que si son
+   del frontend, no aparecen.
+
+4. EL MANUAL DE FUNCIONALIDADES tiene 578 palabras y no menciona Tendencias de
+   Mercado, Respaldo de Facturas, Cierre de Caja ni Mermas. Para 12 pantallas es
+   poco. Si alguien lo abre buscando una pantalla que demostramos, no la
+   encuentra. Este es el que mas cuesta, yo lo dejaria para el final.
+
+
+SOBRE EL RENDIMIENTO
+
+Corri tu bateria. Los 5 de lectura me dieron dentro, con margen de diez veces.
+Los dos de venta me dieron DENTRO y a ti SOBRE, y la diferencia es grande:
+
+                        tu        yo
+    una caja, p95    192 ms    15,0 ms    en el servidor
+    una caja, p50      4 ms     8,0 ms    en el servidor
+
+Tu mediana es mas rapida que la mia, asi que no es que tu equipo sea mas lento:
+es una cola que aparece en el tuyo y casi no aparece en el mio. En mi corrida
+fue 1 venta de 80 en 129 ms; en la tuya 6 de 80 entre 175 y 282. Eso apunta al
+entorno, antivirus o disco mordiendo la escritura de SQLite, no al codigo.
+
+Vale la pena que lo mires antes de la defensa, porque cambia la respuesta: pasa
+de "no cumplimos el requisito" a "lo cumplimos salvo por una cola que depende
+del equipo", y eso ya es un hallazgo acotado.
+
+DOS DETALLES DE LA MISMA BATERIA. El README dice de copiar la base con cp a una
+carpeta temporal y de anteponer la variable al comando; ninguna de las dos
+lineas corre en PowerShell, y los dos trabajamos en Windows. Y al copiar la base
+hay que llevarse tambien el -wal y el -shm: copiando solo el .sqlite te llevas
+una foto vieja. A mi me paso, la copia tenia 16 productos en vez de 17.
+
+Y en tu texto, la tabla resumen pone "p95 192,1 ms" sin decir que es del
+servidor. El documento si lo etiqueta bien; el resumen no, y asi leido parece
+que una venta tarda 192 ms contra un requisito de 15.
+
+
+LO QUE REVISE DEL REPOSITORIO DE TITULO, PARA QUE NO LO REHAGAS
+
+Clone el repositorio y verifique lo de la revision. Los nueve documentos estan
+donde corresponde, y las fechas que diste son correctas: Product Backlog, Sprint
+Backlog y Retrospectivas entraron el 03-11, despues del corte del 01-11 a las
+20:00. Los otros seis el 07-11.
+
+Tambien verifique tu lectura de la metodologia y tenias razon: la presentacion
+del repositorio dice RUP tres veces y no nombra Scrum ni Cascada en ninguna
+parte, y el README empieza diciendo RUP.
+
+UN AVISO SOBRE ESO. En mi escritorio habia una copia vieja de la presentacion,
+del 30-08, que si planteaba un hibrido por fases con Scrum y Cascada. Me confundi
+con ella un rato. Si alguna vez tomas un archivo de ahi para la defensa,
+asegurate de que sea el del repositorio: pesan distinto, 403 KB la vieja y 436 KB
+la buena.
+
+
+EL PLAN DE PRUEBAS QUEDO EN UNO SOLO, Y TE LO PUEDO PERDER
+
+Habia dos documentos llamados Plan de Pruebas: el tuyo, en el repositorio, y uno
+mio que nunca subi, centrado en el ensayo con usuarios del 26. Dos archivos con
+el mismo nombre diciendo cosas distintas de la misma prueba es peor que uno
+imperfecto, asi que los junte.
+
+El tuyo queda de base, porque cubre todo lo demas y es el que se revisa. Le
+agregue un capitulo 12 con lo que el mio tenia de mas:
+
+    12    Ensayo de aceptacion con usuarios
+    12.1  Casos del ensayo, los nueve encargos
+    12.2  Registro de resultados, la tabla en blanco para el dia
+    12.3  Criterios de aceptacion del ensayo
+    12.4  Limites declarados del ensayo
+
+No reescribi nada tuyo. Clone tus propios bloques de estilo, de modo que los
+titulos, las vinetas y las tablas salen con el formato del documento, y verifique
+que las 17 partes del archivo sigan siendo XML valido. Paso de 10 tablas a 12.
+
+Esta subido a Kreiros, commit da57333, para que lo revises.
+
+EL AVISO, Y ES EL MOTIVO POR EL QUE TE LO CUENTO ASI. Tus .docx salen de un
+Markdown que no esta en ninguno de los dos repositorios: busque y no hay un solo
+archivo .md fuera de los README. Si regeneras el plan desde tu fuente, mi
+capitulo desaparece sin que ninguno de los dos se entere. Hay que pasarlo a tu
+Markdown, o subir las fuentes al repositorio para que esto no vuelva a pasar.
+
+De paso, el README de tests_rendimiento cita docs/ARQUITECTURA_SISTEMA.md para
+los desempenos de referencia, y ese archivo tampoco esta en ningun repositorio.
+Quien siga esa referencia no la encuentra.
+
+
+LO QUE QUEDA
+
+De tu lado: la bajada del catalogo, el producto de prueba en la nube, las cuatro
+cifras de los documentos, y pasar el capitulo 12 a tu Markdown.
+
+De mi lado: borrar mi copia suelta del plan, y la retrospectiva del 12-11.

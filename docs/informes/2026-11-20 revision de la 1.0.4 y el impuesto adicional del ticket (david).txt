@@ -1,0 +1,94 @@
+20-11-2026
+Revision de la 1.0.4, y el impuesto adicional del ticket
+
+
+Revise la 1.0.3 y la 1.0.4 contra el codigo, no contra tus txt. Las dos estan
+bien. Te aviso de entrada que los dos txt dicen que falta publicar la Release
+y las dos estaban publicadas cuando los lei: instale la 1.0.4 sin problema.
+
+Las cifras las medi yo. Coinciden exactas:
+
+    unitarias      383 de 383
+    integracion    231 de 231, mas 1 omitida
+    interfaz       284 de 284, antes de mis cambios
+
+Los esquemas son los del SII de verdad: DTE_v10.xsd son 242 KB, el namespace
+es http://www.sii.cl/SiiDte y la fecha de actualizacion dice 06/02/2026. Y la
+prueba corrio completa en mi equipo, 44 comprobaciones sobre 17 documentos,
+ninguna omitida. Lo que mas me convence es que las firmas no las valida tu
+firmador sino el de .NET, que canonicaliza por su cuenta. Eso es prueba
+independiente y vale decirlo asi en la defensa.
+
+ Dos riesgos que busque y no estan
+
+Pense que la validacion nueva de RUT podia dejar la caja sin vender. Mire mi
+base: el RUT del emisor es 76.123.456-0, valido, y el acteco 471100. Vende.
+
+Tambien revise si una venta llama al SII. El checkout hace await de
+intentarEnvioAutomatico, pero revisarRequisitos devuelve antes de cualquier
+red y las boletas esperan al cierre. Esta envuelto en try/catch que no
+interrumpe la venta. No se cuelga el cobro.
+
+ Lo que cambie, y toca dos archivos tuyos
+
+El ticket deducia el impuesto adicional del total: total menos neto, menos
+IVA, menos exento. Daba exacto, pero solo porque en calculateTotals el IVA es
+el residuo. Si alguien vuelve a calcularlo como neto por 19 %, el ticket
+imprime como impuesto un peso de diferencia. Es el mismo error que acabamos de
+cerrar en la boleta, solo que esperando.
+
+El monto ya estaba guardado en sii_dte_emitidos.monto_ila desde la migracion
+008. Lo unico que faltaba era mandarlo:
+
+    backend/src/routes/dte.routes.ts   GET /dte/:id/receipt agrega
+                                       totales.ila = dte.monto_ila. Una linea
+
+El ticket ahora lo lee de ahi y ya no deduce nada. Un documento guardado sin
+el campo vale como sin impuesto adicional, que es lo que corresponde a una
+boleta. De paso se arregla algo que estaba en tu version: la factura 33 no
+tenia el tope de 5 pesos que si le pusiste a la nota de credito, asi que una
+factura vieja reimpresa habria mostrado ILA de 4 pesos.
+
+El otro archivo tuyo es un comentario:
+
+    backend/src/dte/xml-signer.service.ts   linea 55 empezaba con la palabra
+                                            ponytail. La deje en Alcance
+
+Y en mi parte:
+
+    types.ts del front       totales.ila opcional en ComprobanteDte
+    TicketImpreso.tsx        usa totales.ila
+    AvisoErrorVenta.tsx      EMISOR_RUT_INVALIDO tiene su propio aviso. El
+                             mensaje del servidor manda al cajero a
+                             Configuracion, donde entra pero no puede editar el
+                             RUT. Ahora le pide avisar al administrador, como ya
+                             hacias con el stock. Aproveche lo que dijiste de
+                             que ya sabia el codigo
+    errorVenta.ts            emisorSinRutValido
+    lineasImpuesto.ts        el desglose exige codigo y tasa, como tasaAdicional
+                             en el emisor. Antes bastaba la tasa
+
+ Dos pruebas tuyas fijaban lo anterior
+
+    lineasImpuesto.test.ts        la cerveza no traia el codigo 26. En el
+                                  catalogo la tasa y el codigo viajan siempre
+                                  juntos, asi que el dato de prueba no se
+                                  parecia al real. Le puse el codigo y agregue
+                                  el caso de tasa sin codigo
+    TicketImpreso.test.tsx        la prueba del impuesto adicional de la factura
+                                  esperaba la deduccion. Ahora el documento lo
+                                  declara. Agregue una boleta cuyo total no
+                                  cierra con el neto, para comprobar que no
+                                  imprime impuesto
+
+Despues de todo esto: unitarias 383, integracion 231 mas 1 omitida, interfaz
+288 en 40 archivos. Tipos y lint sin errores en los dos lados. Esta commiteado
+en los dos repositorios y sin subir, esperando que lo mires.
+
+ Una cosa para ti, de documentos
+
+Los dos informes de bateria de pruebas dicen "Fecha de Emision: 07 de Octubre
+de 2026" y "Fecha de Evaluacion: 07 de Octubre de 2026", y traen las cifras
+que medimos el 20 de noviembre sobre la 1.0.4. Un informe de pruebas fechado
+antes de la version que reporta es de lo mas facil que le pregunten. Los demas
+.docx estan al 7 de noviembre y esos estan bien.

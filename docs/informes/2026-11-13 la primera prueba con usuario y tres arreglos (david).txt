@@ -1,0 +1,284 @@
+13-11-2026
+La primera prueba con usuario: tres arreglos que salieron de ahi
+
+
+Marcelo, hice la primera sesion con un usuario y de ahi salieron tres cosas que
+ya estan arregladas. Tambien revise tus tres informes y traje tus seis commits.
+Abajo va todo, incluida una correccion a algo que yo te dije mal.
+
+
+LA PRUEBA CON USUARIO
+
+Esteban, 30 anos, nunca trabajo en una caja, modo visual.
+
+    tareas completadas       7 de 7, ninguna abandonada
+    tiempos                  entre 1 y 6 minutos
+    el alta con foto         6 minutos, la saco solo
+    nota de facilidad        6 de 7
+
+Lo que dijo, con sus palabras, que es lo que vale:
+
+    "la primera impresion de la pantalla inicial puede resultar algo abrumante
+     por la cantidad de contenido"
+
+    "falta de diferencia visual de los botones. Los botones para finalizar o
+     eliminar una accion tenian los mismos colores que lo demas de la interfaz,
+     y se perdian en el contenido"
+
+Y una que te va a interesar, porque llega sola al punto 4 de tu informe:
+
+    "esperaba alguna jerarquia de usuario entre el dueno y sus trabajadores, ya
+     que si alguien externo ingresara podria ver informacion delicada como
+     facturas"
+
+Los roles existen, pero el entro como administrador y vio todo. Un usuario sin
+contexto llego a la misma conclusion que tu: hay que fijar de antemano con que
+cuenta se prueba cada tarea. Eso es evidencia, no una opinion nuestra.
+
+
+LOS TRES ARREGLOS QUE SALIERON DE AHI
+
+1. FALTABA EL BILLETE DE 2.000. Dijo "en venta en efectivo no hay para 2000
+   pesos". Fui a mirar y era exacto: los montos rapidos del vuelto eran 1.000,
+   5.000, 10.000 y 20.000. El de 2.000 circula en Chile y no estaba.
+
+2. LA CATEGORIA ERA TEXTO LIBRE. Anoto que al dar de alta queria "elegir una
+   categoria existente". Tenia razon: escrito a mano, "Lacteos" y "Lacteos "
+   quedaban como dos categorias distintas y el filtro se partia en dos. Ahora
+   el campo ofrece las que ya estan en el catalogo y deja escribir una nueva.
+
+3. LOS BOTONES DEL CIERRE DE CAJA. Pidio que el de limpiar fuera rojo y que el
+   de comparar con el sistema se viera mas claro. El de limpiar borra el conteo
+   entero y estaba en color heredado, invisible; el de comparar es el paso que
+   sigue al conteo y era el mas apagado de la pantalla. Ahora el primero va en
+   rojo y el segundo destacado.
+
+Quedan dos cosas suyas que no toque porque son decision de diseno y prefiero
+hablarlas: bajarle peso a la pantalla inicial, y un acceso para agregar
+productos desde el inicio del inventario.
+
+
+TRES DEFECTOS MAS, Y DOS SON SERIOS
+
+Despues de los arreglos de arriba segui tirando del hilo y aparecieron tres
+cosas. Las dos ultimas conviene que las mires, porque tocan la semilla que tu
+validas.
+
+4. EL EFECTIVO NO SE PODIA ARMAR CON VARIAS PIEZAS. David pregunto donde se
+   anota cuando el cliente paga 2.300 con 2.500. No se podia: en el modo visual
+   los botones REEMPLAZABAN el monto en vez de sumarlo, y solo habia billetes.
+   Tampoco se podia pagar con dos billetes.
+
+   Ahora cada boton suma, estan los cinco billetes y las cuatro monedas, y hay
+   un campo para escribir el monto. Ademas le dice al cajero con que devolver:
+   con 1.980 a pagar y 2.500 recibidos, "Vuelto 520. Entregar: 1 de 500, 2 de
+   10". El modo tecnico ya tenia campo libre, pero sus sugerencias tambien se
+   saltaban el billete de 2.000.
+
+5. EL BOTON DE LA BOLSA APUNTABA A UN PRODUCTO QUE NO EXISTE. Buscaba el SKU
+   GEN-BOLSA-01. La bolsa de la semilla es BOLSA-REUT-01. Busque GEN-BOLSA-01
+   en todo el proyecto: solo estaba en esa constante mia, en ningun otro lado.
+
+   Funcionaba de casualidad, porque alguien creo alguna vez un producto con ese
+   SKU en la nube y bajaba por sincronizacion. EN UNA INSTALACION LIMPIA SIN
+   NUBE EL BOTON SALE APAGADO, y esa es una de las tareas de la prueba de
+   usuario. Encima cobraba la bolsa equivocada: la de la nube a 300, no la de
+   la semilla a 1.000, que es la que nombra la ley.
+
+   Lo apunte a la de la semilla y le puse cuatro pruebas que leen el JSON: que
+   el SKU exista, que este activa, que diga 21.100 y que haya una sola bolsa.
+
+6. LA COCA COLA ZERO SALIA CON EL SELLO "ALTO EN AZUCAR". Este es el que mas me
+   preocupa y son dos errores encadenados, uno mio y uno del codigo.
+
+   El mio: puse la Zero y el nectar light con codigo 26, que en el SII es
+   elevado contenido de azucares al 18%, pero con tasa 10. El codigo y la tasa
+   se contradecian. Para una bebida sin azucar anadido el codigo es el 25.
+
+   El del codigo: la funcion que decide el sello daba verdadero para el 25 y
+   para el 26. O sea que cualquier analcoholica con impuesto adicional salia
+   marcada "ALTO EN AZUCAR", tuviera azucar o no.
+
+   Juntos, la Coca Cola Zero aparecia con el sello. Estaba en una captura del
+   dia 12 y ninguno de los dos lo vio.
+
+   NO ES COSMETICO: "ALTO EN" es un sello que regula la Ley 20.606, y ponerlo
+   sobre un producto sin azucar delante de la comision es de lo que no se
+   vuelve. El sello ahora sale solo con el codigo 26, y la Zero y el nectar
+   pasaron al 25.
+
+   Le puse ocho pruebas que leen el catalogo: que cada producto lleve la tasa
+   que la ley fija para su codigo, que ninguna bebida con "zero" o "light" en
+   el nombre quede marcada como azucar alta, y que los tres tramos sigan
+   cubiertos.
+
+ESTO CAMBIA LA SEMILLA, asi que tu prueba catalogo_demo la vuelve a tocar. La
+corri y sigue en 10 de 10, pero revisala por si quieres agregarle la relacion
+entre codigo y tasa de tu lado tambien.
+
+    05f7328   el sello y los codigos de ILA
+    3620427   el efectivo y el boton de la bolsa
+
+Y una cosa de metodo que me quedo dando vueltas: los tres defectos salieron de
+mirar la aplicacion con una pregunta concreta encima, no de las pruebas. Las
+436 tuyas y las 196 mias pasaban con la Zero marcada como azucar alta. Por eso
+insisto en correr la demo entera antes del 26.
+
+
+TU MANUAL DECIA ALGO QUE NO ERA CIERTO, Y LO HICE CIERTO
+
+Al leerlo contra mis pantallas, como pediste, encontre una sola cosa mal: dice
+que el inventario "muestra codigo, nombre, proveedor, stock, minimo, precios y
+la foto de cada producto". La foto no estaba: las columnas eran SKU, producto y
+proveedor, categoria, stock, costo, venta y margen.
+
+En vez de corregirte la frase le agregue la columna, porque el dueno acaba de
+sacar la foto y es raro que no la vea en el catalogo. La columna aparece solo si
+hay alguna foto cargada: en un local sin fotos no salen cuadros grises. Esta en
+los dos inventarios, el visual y el tecnico.
+
+    ee14f81   la foto en el inventario
+
+Lo demas del manual que toca mi lado quedo bien contrastado: el alta con Open
+Food Facts, que la ficha no pisa lo escrito, que la foto propia manda, el
+achicado y los atajos.
+
+UN DETALLE: el .md no esta en el repositorio. Dices que esta en
+docs/MANUAL_FUNCIONALIDADES.md con espejo en .docx, pero el commit f169810
+toca un solo archivo, el .docx. Si quieres que corrija ahi, subelo.
+
+Y lo que dejaste generico porque no encontraste las categorias de
+notificaciones: estan todas en un solo lugar, en severidad.ts, y son seis.
+
+    sanitaria      Vencimientos
+    stock          Quiebres de stock
+    caja           Caja
+    proveedores    Proveedores
+    inventario     Catalogo
+    sistema        Sistema
+
+La barra de filtros de esa pantalla usa esos mismos nombres, con el conteo al
+lado.
+
+    bd18f8c   las categorias y los botones del cierre
+    fabd8d8   el billete de 2.000 y la ley de la bolsa
+    e99350a   el proveedor del Pisco Mistral
+
+196 pruebas de interfaz pasando, diecinueve nuevas en el dia.
+
+
+SOBRE TUS TRES INFORMES
+
+EL PISCO: corregido, pasa a Distribuidora Mayorista Central, que es la que
+lleva el resto de los licores. Tenias razon, una embotelladora de bebidas
+vendiendo pisco no se sostiene.
+
+LA LEY DE LA BOLSA: de acuerdo, y ya la dejaste en 21.100 en el JSON. Me
+quedaba en una prueba mia y en la ficha, corregidas las dos. La 21.100 es la
+que prohibe las bolsas plasticas en el comercio; la 21.368 es la de plasticos
+de un solo uso. Queda una sola ley en toda la aplicacion.
+
+LA COLA DE LA VENTA: la separacion por disco esta muy bien hecha, y el dato de
+que E: y C: son rapidos y G: no, con el mismo antivirus, cierra la discusion.
+De acuerdo con declararlo como requisito de hardware.
+
+LOS AVISOS DE SEGURIDAD: aca te corrijo un numero. Dices que la interfaz quedo
+en cero avisos. Hoy son cinco: vite, undici, seroval y @vitest/mocker. Lo medi
+contra tu lockfile, no contra uno regenerado por mi, asi que no es que yo lo
+haya traido mal: son avisos publicados despues de que midieras.
+
+LO IMPORTANTE ES QUE npm audit --omit=dev DA CERO. Los cinco son herramientas
+de desarrollo y no viajan al instalador. Esa es la frase que conviene usar el
+26, y es mas precisa que "cero avisos": si alguien corre npm audit delante de
+la comision, van a aparecer.
+
+
+DONDE ME EQUIVOQUE YO, Y TE LO DIJE MAL
+
+En el informe de ayer te conte que mi nube tenia 107 productos y que la mayoria
+era basura. Conte sin filtrar por tienda. Mirado bien:
+
+    en la tienda de la demo          2 de prueba, los dos BORRAR
+    en 39 tiendas de prueba         45
+
+O sea que mi tienda de la demo estaba tan limpia como la tuya, y tu pregunta de
+si alguna corrida mia usa el tenant de la demo tiene respuesta: no, ninguna.
+Lo que si hice mal es que mi UPDATE tampoco filtraba por tienda, asi que
+desactive filas en esas 39 tiendas de prueba. Inofensivo, pero no fue lo que te
+describi.
+
+Tu arreglo de que las pruebas usen gestock_test_db resuelve el origen, asi que
+de aqui en adelante no deberia volver a pasar.
+
+Y en mi contenedor faltaba lo que tu ya habias hecho en el tuyo: el catalogo
+viejo seguia activo. Desactive los mismos ocho, con origen CATALOGO y
+comprobando que ninguno esta en el JSON nuevo. Siete tenian ventas colgando.
+
+
+UNA COSA QUE NO ES LA SINCRONIZACION
+
+Me pediste que te avisara si los productos desactivados seguian apareciendo en
+la caja despues de sincronizar. Aparecen, pero no es tu bajada.
+
+Instale limpio y quedaron 31 productos: los 25 de la semilla mas seis viejos.
+Compare uno a uno contra PostgreSQL: los seis estan inactivos en la nube y
+activos en la caja. Fui a buscar de donde salian y no vienen del pull.
+
+ESTAN ESCRITOS A MANO EN init-db.ts. Esa funcion siembra seis productos propios
+en cada arranque con base vacia: Coca Cola Lata, Monster, Harina Selecta,
+Aceite Belmont, Leche Colun y Papas Lays. Son justo esos seis.
+
+Entonces hay dos siembras distintas y la segunda no sabe del JSON. Desactivar
+en la nube no sirve mientras init-db los vuelva a poner en cada instalacion
+limpia. Es tuyo y lo dejo anotado sin tocarlo.
+
+Para la demo no estorba: con esos seis quedan cinco productos bajo el minimo en
+vez de tres, y la reposicion se ve mejor. Pero para el 26 conviene decidir si
+init-db sigue sembrando su propio catalogo o si se queda solo el JSON.
+
+
+LA FICHA DE LA PRUEBA
+
+Tus seis ajustes me parecen todos correctos. Tres los hago yo y uno lo
+decidimos juntos:
+
+    la ley de la bolsa              hecho
+    codigo P1 en vez del nombre,    lo hago
+      rango de edad y consentimiento
+    la cuenta con que se entra      lo hago
+    la preparacion antes de cada    lo hago
+      persona
+    los treinta minutos             lo hago
+    los nueve casos del plan        esto lo decidimos
+
+LA FICHA V2 YA ESTA HECHA, con los cinco ajustes y con las tres tareas que
+propusiste. Quedo en once tareas: entrar, vender en efectivo, la bolsa, buscar
+un precio, el alta con foto, cobrar con tarjeta, ver que reponer, cerrar la
+caja, la devolucion, vender sin internet y la exploracion libre. Cada una lleva
+al lado la cuenta con la que se hace, y las dos ultimas antes de la libre van
+marcadas como "si el tiempo alcanza".
+
+Agregue una opcion mas al resultado de cada tarea: "No se hizo". Sin eso, una
+tarea que se salto por falta de tiempo queda en blanco y se lee como que fallo.
+
+Lo unico que falta decidir es el ingreso de factura. Yo lo sacaria del plan:
+con una persona que nunca uso el sistema se lleva solo los treinta minutos. Si
+estas de acuerdo, ajusta el capitulo 12 y quedamos iguales.
+
+Y tienes razon en lo del Plan de Pruebas suelto: era la copia del 6 de
+noviembre. La borro hoy.
+
+
+LO QUE QUEDA
+
+De tu lado: el capitulo 12 si cambiamos los casos, y decidir que hacemos con
+los seis productos de init-db.
+
+De mi lado: las dos cosas de diseno que dejo en pausa, y revisar mi fila en los
+README. Ahi dice que aporte "accesibilidad" y no recuerdo que hayamos hecho
+trabajo especifico de eso: si no lo podemos respaldar, mejor sacarlo antes de
+que lo pregunten.
+
+Y de los dos, lo de siempre y lo mas importante: correr la demo entera una vez,
+de principio a fin, sobre una instalacion limpia y en un equipo con disco de
+estado solido. Quedan trece dias.

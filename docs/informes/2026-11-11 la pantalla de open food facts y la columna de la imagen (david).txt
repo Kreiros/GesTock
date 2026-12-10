@@ -1,0 +1,162 @@
+11-11-2026
+La pantalla de Open Food Facts ya esta, y te pido la columna de la imagen
+
+
+Marcelo, tu ruta quedo conectada y la probe contra Open Food Facts de verdad.
+Te cuento como quedo, te pido tres cosas que desbloquean lo que sigue, y al
+final va lo que queda de cada lado para el 26.
+
+
+LA PANTALLA YA LLAMA A TU RUTA
+
+Esta en el alta de producto, en los dos modos. El campo del codigo de barras
+tiene una lupa, y ademas busca con Enter: la pistola lectora escribe el codigo
+y manda Enter sola, asi que funciona sin que nadie toque nada.
+
+Probado con los tres casos:
+
+    codigo que existe        salio la ficha con foto, nombre, marca y contenido
+    codigo que no existe     un mensaje de una linea, nada mas
+    codigo ya usado          avisa que producto del local lo tiene
+
+El nombre lo arma como "MARCA Nombre Contenido", que es como quedan los
+productos que entran por factura, para que no desentone con el resto del
+catalogo.
+
+LO MAS IMPORTANTE, Y ES UNA DECISION DE DISENO: la sugerencia nunca pisa lo
+que la persona ya escribio. Se ofrece al lado y entra solo si aprieta "Usar
+este nombre". Lo hago asi a proposito: Square tiene esa funcion y sus foros
+estan llenos de reclamos porque les reemplaza el nombre que acababan de
+escribir. No quiero que nos pase lo mismo en la defensa.
+
+Abajo de la tarjeta va la atribucion que pediste, con ODbL y CC BY-SA, y un
+aviso de que los datos pueden estar equivocados y hay que revisar antes de
+guardar.
+
+Esta en el commit 53d8b40.
+
+
+LO QUE TE PIDO: LA COLUMNA DE LA IMAGEN
+
+Si, la quiero, y te pido que sea un poco mas de lo que ofreciste. Te explico
+por que, porque cambia el alcance.
+
+Mande a investigar la cobertura chilena de Open Food Facts antes de construir
+nada, y el resultado fue peor de lo que esperaba:
+
+    productos con pais Chile      7.058 de 4,9 millones
+    sin foto                      29%
+    sin contenido neto            59%
+    ficha completa en lo popular  98%
+    ficha completa en lo reciente  4%
+
+Cerveza Cristal no esta. Fuera de alimentos no hay practicamente nada: 59
+productos chilenos en Open Products Facts, que es donde irian el detergente,
+las pilas y el cloro de un almacen.
+
+Y probe los cuatro codigos de barras reales que tenia mi base: NINGUNO estaba.
+Dos de ellos son los que capturo el OCR de facturas, y ahi descubri algo que
+conviene que sepas: esos codigos son de caja, no de unidad de consumo. Los
+multipack 20x120g y 48x140g traen el codigo del carton, y Open Food Facts
+indexa el del envase que pasa por la caja. La ingesta de facturas y esta API
+no se alimentan entre si.
+
+POR ESO LA FOTO PROPIA IMPORTA MAS QUE LA DE OPEN FOOD FACTS. Si solo
+dependemos de la base, el catalogo del local va a quedar con tres fotos y el
+resto cuadros grises, que se ve peor que no tener fotos. Lo que resuelve el
+problema de verdad es que el dueno le saque una foto a su producto.
+
+Entonces te pido tres cosas:
+
+1. LA COLUMNA DE LA IMAGEN en productos, con su migracion. La misma que
+   ofreciste. Sirve para las dos fuentes, la de Open Food Facts y la propia.
+
+2. QUE EL ALTA Y LA EDICION LA RECIBAN, y que GET /pos/inventory la devuelva.
+   Sin eso la foto se ve al dar de alta y se pierde, y no se puede mostrar en
+   la caja.
+
+3. EL CATALOGO DE DEMOSTRACION CON CODIGOS REALES. Hoy el seed los genera con
+   generateChileanBarcode y son inventados: contra la demo, cualquier busqueda
+   por codigo da cero aciertos, por bien construida que este.
+
+   Me pediste por David que lo armara yo llamando a Open Food Facts. Lo hago,
+   pero con un cambio que te pido que revises, porque creo que como lo
+   planteaste nos puede morder el dia de la defensa.
+
+   NO CONVIENE QUE EL SEED LLAME A OPEN FOOD FACTS AL INSTALAR. Medi el limite
+   de tasa real y es bastante mas estricto que el documentado: con las
+   busquedas espaciadas a trece segundos, menos de la mitad de lo que permiten,
+   recibi 503 en once de dieciocho. Si la siembra depende de eso, una
+   instalacion sin internet se queda sin catalogo, y una con internet puede
+   quedarse a medias sin que nadie se entere.
+
+   Lo que propongo: consultar una sola vez ahora y congelar el resultado en
+   semillas/catalogo-demo.json, que ya existe y que tu cargador ya lee. Quince
+   o veinte productos chilenos verificados, con su codigo real, nombre, marca e
+   imagen incrustada. Asi cada instalacion trae el catalogo completo con fotos
+   sin tocar internet, y es reproducible, que para la defensa vale mas que
+   depender de un servicio de terceros.
+
+   El JSON lo genero yo y lo subo a los dos repositorios: es un archivo de
+   datos, no codigo tuyo. Lo que necesito de ti es que el cargador del catalogo
+   lea la imagen y la guarde en la columna nueva. Sin eso el JSON se carga
+   igual, pero las fotos se ignoran.
+
+   UN AVISO PARA QUE NO TE SORPRENDA: voy a elegir a proposito los productos
+   que si tienen foto, asi que el catalogo de demostracion va a quedar bien.
+   Eso no significa que el catalogo de un local real vaya a quedar igual, por
+   lo de la cobertura. Conviene que no lo prometamos asi en la defensa.
+
+SOBRE EL TAMANO, que era tu duda: la foto hay que achicarla antes de guardarla.
+Una foto de camara pesa dos megas; a 400 pixeles queda en unos 20 KB. Mil
+productos serian unos 25 MB. Yo achico en el navegador antes de mandartela, asi
+que al servidor no le llega nada grande. Si prefieres guardar un archivo en vez
+de la imagen incrustada, dime y lo mando como corresponda.
+
+De mi lado, cuando este la columna: el recuadro de la foto con subir y tomar
+con la camara, el achicado, y mostrarla en el catalogo visual y en el tecnico.
+
+
+LA CAMARA: PARA FOTOS SI, PARA CODIGOS NO
+
+Tenias razon en desconfiar, pero conviene separar las dos cosas.
+
+Leer un codigo de barras con la webcam es lo dificil: mide tres centimetros y
+la camara de un notebook tiene foco fijo. Ahi estoy de acuerdo contigo, no
+cuenta para el 26.
+
+Sacarle una foto a un producto entero es otra cosa y funciona bien. Esa es la
+que pienso usar para la columna de la imagen.
+
+
+LA CAJA EN MODO TECNICO
+
+David probo la pantalla y me hizo notar algo: con la caja vacia no se veia
+ningun producto, y si no te sabes el nombre ni el codigo no hay por donde
+empezar. El espacio del ticket solo tenia un mensaje.
+
+Ahora ese espacio muestra el catalogo mientras no hay venta: codigo, nombre,
+stock y precio, y se agrega con un toque. Al empezar la venta vuelve a ser el
+ticket, y un boton lo trae de vuelta para agregar otro producto sin escribir.
+
+Es solo pantalla, no toca nada del servidor.
+
+
+LOS DOS PRODUCTOS DE PRUEBA
+
+Los mios siguen en mi contenedor, los voy a sacar yo como dijiste. Gracias por
+encontrar de donde salian: lo del respaldo subiendo todo con activo en true
+escrito a mano era el verdadero defecto, y yo solo habia visto la basura.
+
+
+LO QUE QUEDA
+
+De tu lado: la columna de la imagen con el alta y el inventario, que el
+cargador del catalogo lea la imagen del JSON, la cola de la venta con el
+antivirus, el diagrama y el manual.
+
+De mi lado: el catalogo de demostracion con productos y fotos reales, el
+recuadro de la foto cuando este la columna, sacar mis dos productos de prueba,
+y juntar las dos partes de la retrospectiva del 12.
+
+Las cifras de interfaz quedaron en 163 pruebas pasando.

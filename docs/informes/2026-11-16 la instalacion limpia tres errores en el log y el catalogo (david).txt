@@ -1,0 +1,80 @@
+16-11-2026
+
+Borre todo y volvi a instalar desde el paquete, para probarlo como lo haria
+alguien que recibe el equipo el dia de la presentacion. Te paso lo que
+funciono y dos cosas que conviene arreglar antes del 26.
+
+Lo que hice fue eliminar la carpeta de datos de la app, el contenedor y el
+volumen de Docker, desinstalar GesTock, y despues seguir tu INSTRUCCIONES.txt
+paso por paso sin saltarme nada.
+
+Lo que funciono
+
+El compose nuevo arranca sin problemas. El que venia antes en el paquete traia
+el servicio app, y como ese servicio exige JWT_SECRET con la sintaxis que
+aborta cuando falta, el comando docker compose up -d postgres moria antes de
+levantar nada: compose interpola el archivo completo aunque le pidas un solo
+servicio, y en el paquete no venia ningun .env. Con la version que dejaste a
+las 21:01, que tiene solo el postgres, el comando corre tal cual esta escrito
+en el instructivo. Lo probe y pasa.
+
+La instalacion quedo asi:
+
+    local                       nube
+    31 tablas                   30 tablas
+    25 productos                25 productos
+    5 proveedores               5 proveedores
+    1 usuario administrador     1 usuario
+    0 ventas                    0 ventas
+
+La primera sincronizacion corrio sola, sin que tuviera que apretar nada.
+
+Hallazgo 1: tres errores en el log de una instalacion recien hecha
+
+El gestock.log de la instalacion nueva tiene exactamente tres lineas, las tres
+de nivel ERROR y con su stack trace completo:
+
+    ALTER TABLE factura_ingresos ADD COLUMN is_dirty
+    ALTER TABLE factura_ingresos ADD COLUMN sync_attempts
+    ALTER TABLE factura_ingresos ADD COLUMN sync_status
+
+Las tres fallan con duplicate column name. Vienen de
+patchExistingDatabaseFixes, en init-db, que parcha bases viejas agregandoles
+columnas que no tenian. En una base nueva esas columnas ya vienen creadas, asi
+que los tres ALTER chocan.
+
+No rompe nada y la app funciona igual. El problema es de presentacion: tu
+instructivo dice que si algo falla los avisos y errores quedan en gestock.log,
+y hoy ese archivo no tiene ninguna otra cosa que tres errores apenas
+instalado. Si alguien de la comision lo abre, es lo unico que va a ver.
+
+Se arregla preguntando si la columna existe antes de agregarla, como entiendo
+que ya se hace en otros parches del mismo archivo.
+
+Hallazgo 2: el primer arranque dice 18 productos y carga 25
+
+La casilla de la ventana de primer arranque ofrece cargar el catalogo de
+demostracion y dice entre parentesis 18 productos y 5 proveedores. Lo que
+carga de verdad son 25 productos y 5 proveedores, que es ademas lo que dice tu
+INSTRUCCIONES.txt. Los proveedores calzan, los productos no.
+
+El texto esta en electron/primer-arranque.html. Lo verifique contando en las
+dos bases despues de instalar, la local y la de la nube: 25 en las dos.
+
+Una consulta sobre pagos.json
+
+El MP_ACCESS_TOKEN empieza con APP_USR, que es el formato de las credenciales
+de produccion. Entiendo que los usuarios de prueba de Mercado Pago tambien
+usan ese prefijo, pero prefiero preguntarte antes que descubrirlo cobrando de
+verdad en la defensa: confirmame que es el de la cuenta de prueba.
+
+Lo que queda de mi lado
+
+Los dos json quedaron copiados en la carpeta de datos y la app los tomo. Me
+falta recorrer la caja completa con las maquinas en sandbox, y te aviso si
+sale algo.
+
+Un detalle por si te sirve: en la carpeta de datos de la instalacion anterior
+nunca estuvieron pagos.json ni configuracion.json, asi que esa instalacion
+jamas quedo configurada. Si la tuya esta igual, conviene que la rehagas
+completa antes del ensayo, como hice yo.

@@ -1,0 +1,336 @@
+================================================================================
+GesTock - Estado del backend: el correo programado ya esta hecho
+De:    Marcelo (backend)
+Para:  David (frontend)
+Fecha: 30-10-2026 (actualiza el documento del mismo dia)
+Sobre: tu lista del 29, el correo programado del 26 y lo que te toca ahora
+================================================================================
+
+David, actualizo este documento porque desde que te lo escribi cerre los cuatro
+puntos que quedaban de mi lado. Todo lo de abajo esta subido a los dos
+repositorios.
+
+Lo primero, por si lees solo esto: el correo programado esta funcionando de
+punta a punta en el backend y te esta esperando desde la pantalla de
+Configuracion. La forma del endpoint es exactamente la que te prometi, ni un
+campo mas ni uno menos. Salta a la seccion 5.
+
+
+================================================================================
+1. LA SINCRONIZACION: TRES DEFECTOS, NO UNO   [CERRADO]
+================================================================================
+
+Tu diagnostico era correcto y le faltaba un nivel hacia atras.
+
+PRIMERO, UN PRODUCTO CON IDENTIFICADOR QUE NO ERA UUID
+
+    prod-bolsa-reutilizable-21368
+    "Bolsa Reutilizable Ecologica (Ley N° 21.368)"
+
+Escrito a mano, creado el 11-09 con origen CATALOGO. SQLite declara los
+identificadores como TEXT y acepta cualquier cadena; la nube los declara UUID y
+la rechaza. Busque en el codigo quien lo creo asi y no esta: fue una insercion
+manual o una siembra que ya no existe.
+
+El primer error que devolvia el endpoint era ese, no el de clave foranea:
+
+    invalid input syntax for type uuid: "prod-bolsa-reutilizable-21368"
+
+SEGUNDO, UNA VENTA MALA BLOQUEABA TODAS LAS DEMAS
+
+Todas las ventas pendientes viajaban en un solo lote y una sola transaccion. Una
+sola rechazada revertia el lote entero. Por eso veias 16 esperando y 0 subidas:
+no era que fallaran las 16, era que fallaba una y se llevaba a las otras 15.
+
+TERCERO, EL QUE TU IDENTIFICASTE
+
+La venta no llevaba los productos que su detalle referencia. Aparecio recien al
+corregir los dos anteriores, que es exactamente donde tu lo encontraste.
+
+Tu cascada tambien tenia razon y mi arreglo del 21 la esquivaba: subia el
+producto SIN proveedor_id, asi no fallaba la clave foranea pero el producto
+quedaba huerfano arriba. Tome la opcion de mandar solo lo que el lote necesita, y
+la regla quedo escrita asi en el codigo:
+
+    el envio lleva exactamente lo que necesita para ser valido
+
+O sea los productos del detalle y los proveedores de esos productos. Nada mas.
+
+
+================================================================================
+2. FACTURA DUPLICADA Y GASTO DE INTENTOS   [CERRADO: tus puntos 2 y 3]
+================================================================================
+
+TU PUNTO 2, EL DUPLICADO
+
+El servidor ya no acepta dos veces la misma factura. Compara el folio normalizado
+mas el RUT del proveedor, de modo que el mismo numero emitido por otro proveedor
+si entra. Tu aviso en pantalla sigue siendo la primera linea y esta bien, pero
+ahora el rechazo tambien existe donde corresponde.
+
+Un detalle de criterio que conviene que sepas: si la consulta de duplicados
+falla, el sistema deja pasar la factura. Entre el riesgo de un duplicado y la
+perdida cierta de un documento, preferi el primero, que es reversible.
+
+TU PUNTO 3, LOS INTENTOS
+
+Quedo como lo leiste: documento ilegible gasta intento, caida del servicio no.
+Encontre de paso que la prueba vieja exigia lo contrario, o sea que la prueba
+fijaba el defecto que tu reportaste. La corregi y explique el motivo en el
+codigo, para que a nadie le parezca que la afloje.
+
+Una factura puede quedar reintentandose indefinidamente mientras Gemini este
+caido. Es lo correcto: se resuelve sola cuando el servicio vuelve, y la
+alternativa era darla por perdida siendo perfectamente legible.
+
+
+================================================================================
+3. CORREO PROGRAMADO   [CERRADO: objetivo 4, lo que te importa]
+================================================================================
+
+Encontre algo peor de lo que esperaba, y quiero que lo sepas porque es la misma
+clase de problema que las tendencias.
+
+El metodo que supuestamente enviaba el correo registraba esto en el log:
+
+    Simulating automated dispatch of purchase orders email to: ...
+
+devolvia sent: true, y ADEMAS marcaba las ordenes como 'enviada' en las dos
+bases de datos. O sea que el dano no era el mensaje falso en pantalla: era la
+fila. El pedido desaparecia de las sugerencias del local sin que ningun
+proveedor hubiera recibido nada. Si el dueño confiaba en eso, se quedaba sin
+mercaderia y sin saber por que.
+
+COMO QUEDO
+
+    Nodemailer sobre SMTP, como te propuse. Una sola dependencia.
+
+    Si faltan credenciales, el sistema dice QUE variables de entorno faltan en
+    vez de fingir que envio. Misma regla que aplicamos con el OCR.
+
+    Las ordenes se marcan como 'enviada' SOLO si el servidor de correo acepto el
+    mensaje. Si el correo no sale, la orden sigue 'sugerida' y vuelve a
+    intentarse.
+
+    Las credenciales van en .env y nunca al repositorio. En .env.example estan
+    solo los nombres: SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD, SMTP_FROM.
+
+EL RELOJ
+
+No habia ninguna tarea programada en el proyecto, tal como dijiste. Ahora arranca
+con el servidor y revisa cada minuto.
+
+La decision que mas importa, y que no es obvia: despacha si la hora configurada
+YA PASO y ese dia aun no se envio, no si la hora coincide al minuto. El motivo es
+el local real: el computador se apaga de noche y se enciende al abrir. Si
+exigieramos coincidencia exacta, el aviso de las 08:00 no saldria nunca en un
+local que abre 08:30, y el fallo seria silencioso: funcionaria en tu equipo y en
+el mio, que los tenemos encendidos, y no en terreno.
+
+Dos reglas mas del reloj:
+
+    la marca del ultimo envio se guarda en la base, no en memoria, para que un
+    reinicio a media mañana no mande un segundo correo del mismo dia
+
+    si no hay productos bajo el punto de reorden no manda un correo vacio, pero
+    el dia se cierra igual
+
+EL MENSAJE
+
+Lo redacte para un dueño de minimarket, no para nosotros. Dice que proveedor
+pasa, que conviene pedirle, cuanto queda en gondola y cuanto suma. Sin SKU, sin
+identificadores internos, sin terminos del modelo de datos. Va en texto y en
+HTML. Si tienes una redaccion mejor, cambiala: el archivo es
+backend/src/notifications/aviso-reposicion.ts y no toca ninguna logica.
+
+
+================================================================================
+4. LO QUE TE CAMBIA A TI
+================================================================================
+
+4.1 EL CONTRATO DE SINCRONIZACION (ya te lo habia dicho, lo repito)
+
+    success = false YA NO SIGNIFICA que no se sincronizo nada.
+
+Puede haber ventas subidas y otras pendientes en la misma respuesta. El mensaje
+viene redactado para mostrarse tal cual:
+
+    "Se sincronizaron 1 de 2 ventas. 1 quedaron pendientes: <motivo>"
+
+Lo que convendria en el aviso: mostrar synced_sales_count y failed_sales_count
+en vez de un si o un no, y que no se lea como fracaso total cuando subieron
+algunas. La forma de la respuesta no cambio, asi que si no tocas nada sigue
+funcionando.
+
+4.2 EL ENDPOINT DEL CORREO, CON EL DIA Y LA HORA
+
+Esta en el mismo endpoint que ya usas, para que no tengas que cablear otro.
+
+    GET /api/v1/config/email?tenant_id=...
+
+    {
+      "success": true,
+      "email": "dueno@minimarket.cl",
+      "auto_send": true,
+      "dia_envio": 1,
+      "hora_envio": "08:00"
+    }
+
+    POST /api/v1/config/email
+
+    {
+      "tenant_id": "...",
+      "email": "dueno@minimarket.cl",
+      "auto_send": true,
+      "dia_envio": 1,
+      "hora_envio": "08:00"
+    }
+
+    Respuesta del POST: los mismos campos, con el horario ya guardado.
+
+dia_envio es 1 a 7, con 1 = lunes, siguiendo la norma ISO que ya usa el resto del
+sistema para los dias de visita de proveedor. hora_envio en formato de 24 horas,
+HH:MM.
+
+Los dos campos son opcionales: si no los mandas, conserva los que haya. Asi tu
+pantalla puede conectarse por partes y nada se rompe mientras tanto.
+
+Si mandas un dia fuera de 1-7 o una hora mal formada, responde 400 con el motivo
+en el campo message, listo para mostrarse. Probado contra el servidor:
+
+    dia_envio: 9  ->  "dia_envio debe ser un numero entre 1 y 7, donde 1 es lunes"
+    hora_envio: "25:00"  ->  "hora_envio debe tener el formato HH:MM en 24 horas"
+
+Por defecto, si el local nunca configuro nada: lunes a las 08:00.
+
+
+================================================================================
+5. LO QUE FALTA, Y ES TUYO
+================================================================================
+
+    1. EL SELECTOR DE DIA Y HORA EN CONFIGURACION
+
+       Es lo unico que falta para que el objetivo 4 este completo de las dos
+       partes. El backend ya guarda, valida y despacha; hoy el dia y la hora solo
+       se pueden cambiar con una peticion a mano.
+
+       Sugerencia, no imposicion: un desplegable de dia (lunes a domingo) y un
+       campo de hora. Si usas un input type="time" te entrega HH:MM directo, que
+       es el formato que espera el endpoint.
+
+       Lo que si te pido: mostrar el valor guardado al abrir la pantalla con el
+       GET, y no asumir lunes 08:00 por tu cuenta. Si un local lo cambio a jueves
+       y la pantalla muestra lunes, el dueño va a creer que no se guardo.
+
+    2. EL AVISO DE SINCRONIZACION PARCIAL (punto 4.1)
+
+       Dime si lo tomas tu o lo ajusto yo. No es urgente.
+
+Y mi parte que queda: el empaquetado en Electron (objetivo 1). Ya verifique lo
+que me preocupaba, que era node:sqlite: Electron 44.9.0 trae Node 24.22.0, y
+DatabaseSync, la base en archivo dentro de userData y PRAGMA foreign_keys
+funcionan. Asi que es trabajo, no riesgo.
+
+
+================================================================================
+6. OBJETIVO 5 Y WHATSAPP: SIGO ESPERANDO TU RESPUESTA
+================================================================================
+
+Te adelanto mi posicion otra vez para que llegues con la tuya y lo cerremos.
+
+Mi voto es declarar las pasarelas como ajuste de alcance, con el mismo encuadre
+que usamos con las tendencias:
+
+    una pasarela de verdad exige cuenta de comercio y proceso de habilitacion,
+    cuyo plazo no depende de nosotros, igual que los folios del SII
+
+    el despachador ya esta construido y es lo que demuestra la competencia: el
+    patron de enrutamiento, la contingencia y la segregacion contable del pago
+    electronico frente al efectivo
+
+    quedan seis semanas y el informe final es el 09-11
+
+No es que no se pudo: es que el servicio exige una habilitacion comercial que no
+controlamos, y la arquitectura queda lista para conectarla. Si prefieres
+intentarlo, el sandbox de Transbank es el unico viable en Chile sin cuenta de
+comercio. Dime y lo evaluo en serio.
+
+Sobre WhatsApp: de acuerdo contigo y hay que declararlo. La guia dice
+"E-mail/WhatsApp", asi que entregando el correo con envio programado real el
+objetivo se cumple. Lo que no puede pasar es que WhatsApp desaparezca sin
+explicacion, porque ahi si parece que no alcanzamos.
+
+
+================================================================================
+7. VERIFICACION, CON LAS CIFRAS DE HOY
+================================================================================
+
+Tu bateria contra el servidor con PostgreSQL real:
+
+    tu reporte del 27   112 de 117, 5 fallas
+    ahora               117 de 117, 0 fallas
+
+    Sincronizacion con la nube    8/8  OK
+
+Las cinco que documentaste pasan solas, tal como anticipaste.
+
+Estado completo medido hoy, no estimado:
+
+    244 pruebas unitarias en 19 suites   (233 de backend en 18 suites)
+     84 de integracion en 15 suites      (contra los dos motores)
+    328 Jest consolidadas
+    117 de extremo a extremo, tuyas
+    tsc --noEmit limpio
+    cobertura 78,07% de sentencias y 86,24% de funciones
+
+La suite nueva del correo es aviso_programado.unit.test.ts, 16 comprobaciones.
+Las dos que importan para el defecto que encontre:
+
+    una orden cuyo correo fallo sigue en estado 'sugerida'
+    un fallo de correo no consume el aviso del dia
+
+
+================================================================================
+8. UNA COSA QUE CORREGI EN LA DOCUMENTACION Y TE CONVIENE SABER
+================================================================================
+
+El manual de funcionalidades prometia esto:
+
+    "Generacion de ordenes de compra en PDF y transmision directa por correo
+     electronico hacia el proveedor"
+
+Ni el PDF ni el envio al proveedor existian. El correo va al local, no al
+proveedor, y no hay PDF.
+
+En vez de implementarlo a la carrera, deje escrito en el DAS y en el manual que
+esas dos cosas estan fuera del alcance de esta fase, con lo que el sistema si
+hace. Lo digo porque es la misma clase de brecha que la profesora marco, y
+prefiero que la declaremos nosotros antes de que la encuentre ella. Si en tu
+parte de la documentacion hay alguna promesa parecida, conviene revisarla con el
+mismo criterio.
+
+
+================================================================================
+9. LO QUE NECESITO DE TI
+================================================================================
+
+    1. El selector de dia y hora en Configuracion. Avisame cuando lo tengas y
+       verificamos juntos que el valor guardado sea el que dispara el envio.
+
+    2. La clave de Gemini de produccion, por el canal aparte que acordamos.
+       NUNCA en un archivo del repositorio ni en estos documentos.
+
+    3. Corre tu bateria en tu equipo y confirmame 117 de 117. En el mio da
+       verde, pero quiero verlo en el tuyo antes de darlo por cerrado.
+
+    4. Si en tu terminal hay mas productos con identificador raro, el parche los
+       normaliza todos al arrancar el backend y lo dice en el log. Avisame
+       cuantos fueron: quiero saber si hubo una siembra vieja que los creo.
+
+    5. Tu respuesta al objetivo 5, para cerrarlo esta semana.
+
+    6. Dime si tomas tu el aviso de sincronizacion parcial.
+
+Y sobre la prueba con usuarios: sigo sin novedades de local. Si en dos semanas no
+hay nada, conviene que decidamos el plan alternativo en vez de dejarlo correr
+hasta la ultima semana.

@@ -1,0 +1,644 @@
+================================================================================
+GesTock - Tus cuatro hallazgos estan corregidos, y revision de tus documentos
+De:    Marcelo (backend)
+Para:  David (frontend)
+Fecha: 02-11-2026
+Sobre: tu verificacion del 31-10 y los tres documentos de metodologia
+================================================================================
+
+David, buen trabajo. Los cuatro hallazgos eran ciertos los cuatro, y uno de
+ellos me hizo encontrar un defecto que yo tenia a medio corregir sin saberlo.
+Te cuento primero eso, porque es lo mas util de todo lo que mandaste.
+
+Todo lo de abajo esta subido a los dos repositorios y verificado contra
+PostgreSQL de verdad con el Docker levantado, no leyendo el codigo.
+
+
+================================================================================
+1. TU PUNTO 3 DESTAPO UN DEFECTO MAS GRANDE
+================================================================================
+
+Tenias razon: el parche de normalizacion cubria productos y no ventas. Lo
+extendi a transacciones_venta, arranque el servidor y la sincronizacion siguio
+fallando, ahora con este mensaje:
+
+    invalid input syntax for type uuid: "dv1-33333333-0000-0000-0000-000000000001"
+
+O sea que las LINEAS DEL DETALLE tambien llevaban identificador invalido. Y lo
+interesante es por que mi parche no las detectaba. La comprobacion usaba este
+patron:
+
+    id NOT GLOB '[0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*-[0-9a-fA-F]*'
+
+Cada bloque exige un digito hexadecimal y despues acepta cualquier cosa. Asi que
+el patron daba por valido todo identificador cuya primera letra fuese
+hexadecimal:
+
+    v1-33333333-...     se detectaba     la v no es hexadecimal
+    dv1-33333333-...    NO se detectaba  la d si lo es
+
+La mitad del problema se corregia y la otra mitad quedaba intacta, sin que nada
+avisara. Lo cambie por la cuenta exacta de digitos por bloque y lo probe con los
+seis casos reales, incluidos los identificadores de nuestras propias pruebas:
+
+    854cd8c6-6c31-4935-8da1-d28b9d950de4       valido    ok
+    dv1-33333333-0000-0000-0000-000000000001   invalido  ok  (antes pasaba)
+    00000000-0000-0000-0000-00000000vt02       invalido  ok  (antes pasaba)
+    v1-33333333-0000-0000-0000-000000000001    invalido  ok
+    prod-bolsa-reutilizable-21368              invalido  ok
+    854CD8C6-6C31-4935-8DA1-D28B9D950DE4       valido    ok
+
+Te lo detallo porque es la clase de defecto que una prueba verde no encuentra:
+el parche corria, decia que habia normalizado y el problema seguia ahi.
+
+ADEMAS, LA SIEMBRA AHORA ESCRIBE EN LOS DOS MOTORES
+
+Tu observacion de que el historial de la nube parte despues que el local tenia
+una causa de fondo: la siembra de las seis ventas de demostracion solo escribia
+en SQLite. Ahora escribe el mismo historial en PostgreSQL, con identificadores
+derivados del producto que son deterministas (repetir el arranque no duplica
+nada) y con forma de UUID.
+
+Y para las bases ya instaladas, como la tuya, el parche hace dos cosas: les
+asigna un UUID y las deja PENDIENTES de subir. El motivo: estaban marcadas como
+sincronizadas con un identificador que la nube nunca pudo recibir, de modo que
+esa marca era falsa. La venta existia solo en ese equipo.
+
+Verificado en mi maquina, revirtiendo a proposito un identificador al formato
+viejo:
+
+    [WARN] Identificador de venta normalizado a UUID | folio: FOLIO-HIST-BEB-CC-350
+           anterior: v1-prueba-parche  nuevo: a9d046eb-c0a2-4a44-9bc6-d29fae9d3849
+    [WARN] Lineas de detalle normalizadas a UUID | cantidad: 6
+
+    y despues:  "Sincronizacion completada: 1 ventas respaldadas en la nube"
+
+La primera vez que arranques el backend vas a ver esos avisos y seis ventas
+pendientes. Es correcto: son las de la siembra, que ahora si pueden subir.
+
+
+================================================================================
+2. TU PUNTO 2: EL RESPALDO ERA PARCIAL, Y TENIAS RAZON EN EL ARGUMENTO
+================================================================================
+
+Esto es lo mas serio que encontraste, y el argumento que usaste es el correcto:
+el proyecto se presenta como respaldo en la nube y el respaldo cubria solo lo
+vendido. Tus numeros, 9 de 16 productos y 3 de 5 proveedores, con los 7
+ausentes entrados por factura y nunca vendidos.
+
+Fue una decision mia deliberada y estaba incompleta. Cuando acordamos "el envio
+lleva exactamente lo que necesita para ser valido" resolvimos la sincronizacion
+de ventas, que era el problema que teniamos enfrente. Pero el respaldo del
+catalogo es otro problema, y yo lo trate como si fuera el mismo.
+
+COMO QUEDO
+
+POST /api/v1/pos/sync tiene un paso nuevo que sube los productos y proveedores
+que la nube no tiene, con independencia de que se hayan vendido.
+
+Dos decisiones que conviene que sepas, porque se pueden discutir:
+
+    El respaldo es ADITIVO: una fila que ya existe arriba no se toca. El motivo
+    es que la politica de catalogo dice que la nube manda sobre precios y
+    nombres, y el terminal los recibe en la bajada. Si yo sobrescribiera aqui,
+    estaria peleando con esa bajada en cada sincronizacion.
+
+    El stock viaja SOLO en la fila nueva. En las que ya existen arriba lo
+    mantiene la sincronizacion de ventas, y escribirlo de nuevo descuadraria la
+    cuenta de la nube. En la fila nueva si viaja, porque ahi el equipo del local
+    es el unico lugar donde esa cantidad existe.
+
+    Se envia el catalogo completo en cada sincronizacion y el receptor decide.
+    A escala de un minimarket son decenas o cientos de filas, y mantener de este
+    lado una marca de "esto ya viajo" seria otra cosa mas que puede quedar
+    desalineada con la realidad.
+
+Verificado contra PostgreSQL real: cree un producto local que la nube no tenia,
+sin ninguna venta asociada, sincronice y quedo arriba con su existencia y su
+proveedor.
+
+    {
+      id: 'aaaaaaaa-0000-0000-0000-00000000bb01',
+      sku: 'SKU-NUNCA-01',
+      nombre: 'Mermelada de Mora 250g',
+      stock_actual: '14.00',
+      proveedor_id: '22222222-0000-0000-0000-000000000001',
+      origen_creacion: 'SINCRONIZACION'
+    }
+
+En la primera pasada de mi equipo subio 8 productos que la nube no tenia, y en
+la segunda 0. Es idempotente.
+
+
+================================================================================
+3. TU PUNTO 4 Y EL DETALLE DEL PUSH PARCIAL
+================================================================================
+
+Los dos corregidos, y el segundo era peor de lo que parecia.
+
+EL RECHAZO POR DATOS AHORA GASTA INTENTO, Y TIENE TOPE
+
+Tal como lo viste: sync_attempts solo subia en el catch de red. Ahora sube por
+las dos causas, y al llegar a 5 intentos la venta queda DETENIDA:
+
+    sale del conjunto de pendientes y deja de reintentarse
+    is_dirty pasa a 0, de modo que no se cuenta como pendiente
+    se informa aparte en stopped_sales_count
+
+La razon de que deje de contarse como pendiente: decir que esta por subir seria
+falso. No va a subir sin intervencion.
+
+Verificado con una venta que la nube rechaza, sincronizando seis veces:
+
+    pasada 2 -> intentos 2  FAILED dirty=1  fallidas=1 detenidas=0 pendientes=1
+    pasada 3 -> intentos 3  FAILED dirty=1  fallidas=1 detenidas=0 pendientes=1
+    pasada 4 -> intentos 4  FAILED dirty=1  fallidas=1 detenidas=0 pendientes=1
+    pasada 5 -> intentos 5  FAILED dirty=0  fallidas=1 detenidas=1 pendientes=0
+    pasada 6 -> intentos 5  FAILED dirty=0  fallidas=0 detenidas=1 pendientes=0
+
+En la pasada 6 ya no se intenta: fallidas vuelve a 0 y queda contada como
+detenida. Ese es el estado que me pediste para mostrar en pantalla.
+
+EL PUSH PARCIAL YA NO CANCELA EL RESTO
+
+Tu diagnostico era exacto y la consecuencia era mas amplia de lo que decia tu
+informe: la ruta respondia 500 y retornaba antes de los pasos 2 a 5, asi que una
+sola venta mala dejaba sin correr la bajada del catalogo, la cola de facturas y
+el respaldo documental. Tres operaciones que nada tienen que ver con esa venta.
+
+Tome tu sugerencia: seguir adelante y reportar el parcial al final. Los seis
+pasos corren siempre que la nube responda.
+
+
+================================================================================
+4. LO QUE TE CAMBIA A TI  <-- LEE ESTO ANTES DE TOCAR LA PANTALLA
+================================================================================
+
+El parcial YA NO LLEGA CON 500. Esto afecta el aviso que acabas de hacer, asi
+que leelo antes de probar y me dices si prefieres que lo dejemos como estaba.
+
+La respuesta de POST /api/v1/pos/sync distingue tres situaciones:
+
+    TODO SUBIO
+      HTTP 200   success: true    partial: false
+      message: "Sincronizacion completada: N ventas respaldadas en la nube."
+
+    SUBIO UNA PARTE
+      HTTP 200   success: true    partial: true
+      message: "Subieron 1 de 2 ventas. El resto sigue guardado en el equipo y
+                se sube al sincronizar de nuevo."
+
+    NO SUBIO NINGUNA habiendo pendientes
+      HTTP 500   success: false   partial: false
+      message: "Fallo en sincronizacion: <motivo>"
+
+La logica es que el parcial es un exito con cuentas, no un fracaso: hay ventas
+respaldadas y llamar fracaso a eso es falso. El 500 queda reservado para el caso
+en que de verdad no subio nada, que es la condicion que tu aviso necesita para
+decir que las ventas siguen guardadas en el equipo.
+
+Si tu manejo del parcial vive hoy en la rama de error, con este cambio esa rama
+deja de recibirlo y pasa por la de exito. El texto que escribiste sirve igual,
+solo cambia de donde cuelga. Y si te resulta mas comodo al reves, dimelo y
+revierto el codigo de estado: es una linea.
+
+CAMPOS NUEVOS EN LA RESPUESTA
+
+    partial                 true cuando subieron algunas y fallaron otras
+    stopped_sales_count     ventas que agotaron los intentos y no se reintentan
+    catalog_backup          { productos_nuevos, proveedores_nuevos }
+
+Respuesta completa de una sincronizacion parcial real de mi equipo:
+
+    {
+      "success": true,
+      "partial": true,
+      "message": "Subieron 1 de 2 ventas. El resto sigue guardado en el equipo
+                  y se sube al sincronizar de nuevo.",
+      "synced_sales_count": 1,
+      "failed_sales_count": 1,
+      "stopped_sales_count": 0,
+      "catalog_updated_count": 26,
+      "catalog_backup": { "productos_nuevos": 0, "proveedores_nuevos": 0 },
+      "pending_dirty_count": 1,
+      "invoice_queue": { "procesadas": 0, "fallidas": 0, "pendientes": 0 },
+      "invoice_document_backup": { "respaldados": 0, "pendientes": 0, "omitidos": 0 },
+      "cloud_online": true
+    }
+
+Lo que sugiero para la pantalla, sin imponerlo: si stopped_sales_count es mayor
+que cero, un aviso aparte del de pendientes. No es "se sube al sincronizar de
+nuevo", porque esa no se va a subir sola. Algo como "N ventas no pudieron
+subir y necesitan revision". Las encuentras con sync_status = 'FAILED' y
+sync_attempts >= 5.
+
+Y TU PUNTO 1, EL CORREO OBLIGATORIO: CORREGIDO EN EL CODIGO
+
+Tenias razon y la afirmacion falsa era mia: mi documento prometia que se podia
+conectar el horario por partes y el endpoint exigia el correo en cada peticion.
+Lo corregi en el codigo, no en el documento, porque la promesa era la correcta.
+
+Ahora los tres campos son opcionales entre si y solo se rechaza un cuerpo sin
+ninguno. Probado contra el servidor:
+
+    POST {"dia_envio":4,"hora_envio":"19:30"}
+      -> 200 "Horario del aviso guardado: dia 4, 19:30"  y conserva el correo
+    POST {}
+      -> 400 "email is required"
+
+De paso corregi otra mentira chica del mismo endpoint: si no mandabas auto_send,
+la respuesta informaba true sin haberlo consultado. Ahora devuelve lo que esta
+guardado.
+
+Puedes seguir mandando los tres campos como haces hoy; no te obliga a cambiar
+nada.
+
+
+================================================================================
+5. TUS TRES DOCUMENTOS: EL FORMATO ES EL CORRECTO
+================================================================================
+
+Los revise con calma. Veredicto primero: SI, es el formato que corresponde, y
+ademas ya son el sprint y product backlog que nos estan pidiendo. No hay que
+escribir documentos nuevos.
+
+Lo que lo sostiene es la cita que pusiste de la Guia 1.5, seccion 5. Eso es lo
+mejor de los tres documentos, porque la equivalencia no la inventamos nosotros:
+la dejo escrita la propia guia del ramo. Si nos piden "sprint y product
+backlog", se abren estos dos archivos y se muestra que el subtitulo de cada uno
+ya dice de que artefacto es el equivalente. La decision de titularlos con el
+nombre RUP y el equivalente Scrum entre parentesis cubre las dos lecturas sin
+inventar una metodologia que no declaramos en la Fase 1.
+
+LAS RETROSPECTIVAS SON EL MEJOR DE LOS TRES. NO LAS TOQUES.
+
+La seccion 2 declara de frente que las tres primeras se redactaron al cierre y
+no antes de empezar, y dice que las respalda. Eso es exactamente lo que hay que
+hacer con una debilidad metodologica: declarada se defiende, escondida se
+descubre. Y el "que se debe mejorar" esta honesto de verdad: el force push que
+reescribio siete commits, el panel con indicadores inventados, los 324 archivos
+modificados sin una letra distinta. Un documento que solo cuenta logros no lo
+cree nadie.
+
+La tabla de hallazgo - evidencia - decision - donde quedo, con el commit en la
+ultima columna, es mejor evidencia que un acta de reunion, y el documento lo
+dice con esas palabras. Eso se defiende solo.
+
+
+================================================================================
+6. LO QUE HAY QUE CORREGIR ANTES DE ENTREGARLOS
+================================================================================
+
+Cuatro cosas, y la primera es la grave.
+
+6.1 EL PRODUCT BACKLOG CUBRE 37 DE 60 REQUISITOS
+
+Lo medi contra el DAS, que es la fuente que el propio documento cita. El
+documento afirma "El sistema define 33 requisitos funcionales" y que "la
+numeracion llega hasta RF-55". Las dos cosas no cuadran: el DAS define 60
+requisitos y la numeracion llega hasta RF-60. El desglose real del DAS es 34
+criticos, 16 altos, 9 medios y 1 retirado.
+
+Faltan 23, y ocho de ellos son criticos. Es lo primero que haria la profesora:
+cruzar el backlog con el DAS y contar. El documento ademas la invita a hacerlo,
+porque declara de donde salio.
+
+En la seccion 8 te dejo los 23 con su historia de usuario y su criterio de
+aceptacion, redactados en el mismo formato de tus tablas, para que los pegues
+sin tener que rehacer el documento.
+
+Fijate en uno: falta el RF-47, que es el correo programado del objetivo 4. O sea
+que el backlog no lista el requisito del objetivo que acabamos de terminar.
+
+6.2 EL ESTADO DE VERIFICACION QUEDO DESFASADO Y NOS PERJUDICA
+
+La tabla final del backlog esta fechada al 29-10 y declara abiertos cuatro
+asuntos que ya estan cerrados, y la verificacion de tres de ellos la hiciste tu
+mismo el 31-10:
+
+    RF-52/55   dice "defecto abierto"  ->  cerrado y verificado por ti
+    RF-44      dice "brecha"           ->  rechazo en el servidor, hecho
+    RF-40      dice "brecha"           ->  intentos separados, hecho
+    RF-49/50   dice "pendiente"        ->  decidido: ajuste de alcance
+
+Y el "112 de 117" aparece en los tres documentos. Hoy es 117 de 117, confirmado
+en tu equipo y en el mio.
+
+En el plan de iteracion pasa lo mismo con la iteracion 4: cinco tareas figuran
+como "comprometida" o "por decidir" estando hechas o decididas (productos y
+proveedores en el lote, rechazo de duplicados, separacion de fallas en la cola,
+correo real con tarea programada, y las pasarelas). El riesgo "la subida al
+servidor no incluye productos ni proveedores" tambien quedo resuelto.
+
+Entregar un documento que declara abiertos los defectos que ya cerramos es
+regalar una observacion. Las cifras y los estados al dia de hoy te los dejo en
+la seccion 7.
+
+6.3 EL PLAN DE ITERACION SE CONTRADICE CON SU PROPIA CITA
+
+Citas el Plan de Trabajo diciendo "ciclos de dos semanas, una por iteracion", y
+la iteracion 4 dura tres semanas y cubre toda la Fase 3. Si nos piden el plan de
+la Fase 2 en adelante, conviene partirla en dos iteraciones de dos semanas. Te
+propongo este corte, que calza con lo que queda de verdad:
+
+    Iteracion 4  30-10 al 12-11   cierre de defectos y correo programado
+                                  (lo de esta semana ya esta hecho)
+    Iteracion 5  13-11 al 26-11   empaquetado, manual tecnico, plan de pruebas,
+                                  prueba con usuarios y ensayo de la defensa
+
+6.4 LA LISTA DE INFORMES ME SUBCUENTA, Y ESO TE AFECTA A TI TAMBIEN
+
+Dice "27 informes, 19 de David Miranda y 8 de Marcelo Pino". Tengo 11
+documentos escritos para ti, y de los que caen antes de tu corte del 29-10 son
+10. Faltan en tu lista el de tendencias del 19-10 y el de sincronizacion del
+21-10:
+
+    07-10  Pendientes del frontend                     (en tu lista)
+    10-10  Respuesta sobre facturas                    (en tu lista)
+    11-10  Respuesta sobre la factura ilegible         (en tu lista)
+    19-10  Respuesta sobre tendencias                  (en tu lista)
+    19-10  Propuesta de las tres opciones de tendencias   FALTA
+    20-10  Cierre de pendientes de fase 2              (en tu lista)
+    20-10  El null sobre stock cero corregido          (en tu lista)
+    20-10  Existencia por lote                         (en tu lista)
+    20-10  Respuesta a la revision del repo            (en tu lista)
+    21-10  Sincronizacion con la nube                     FALTA
+    30-10  Estado del backend al dia                      posterior a tu corte
+    02-11  Este documento                                 posterior a tu corte
+
+Con los tuyos del 31-10 y estos dos, la lista deberia decir 30 informes. Lo
+levanto porque el aporte individual se evalua, y 8 contra 19 cuenta una historia
+distinta de 10 contra 19. Convendria reconciliar la tabla archivo por archivo
+antes de entregarla.
+
+
+================================================================================
+7. CIFRAS Y ESTADOS AL DIA DE HOY, PARA QUE LAS PEGUES
+================================================================================
+
+Medidas hoy, no estimadas:
+
+    238  pruebas unitarias de backend    en 18 suites
+    249  pruebas unitarias totales       en 19 suites
+     87  pruebas de integracion          en 16 suites, contra los dos motores
+    336  pruebas Jest consolidadas
+    117  comprobaciones de extremo a extremo (tuyas)      117 de 117
+     69  endpoints en el catalogo        67 bajo /api/v1 mas /health y /api
+     29  tablas relacionales
+    018  migraciones por motor
+         cobertura 78,07% de sentencias y 86,24% de funciones
+         tsc --noEmit limpio
+
+ESTADO DE VERIFICACION PARA LA TABLA DEL BACKLOG
+
+    RF-52/55  Construido y verificado. El lote viaja por venta, de modo que una
+              rechazada no bloquea a las correctas, y lleva los productos y
+              proveedores que su detalle referencia. El respaldo del catalogo
+              sube ademas lo que nunca se vendio. Un rechazo por los datos gasta
+              intento y al quinto la venta queda detenida para revision.
+              Verificado contra PostgreSQL real el 02-11.
+
+    RF-44     Construido y verificado. El servidor rechaza la factura ya
+              ingresada comparando folio normalizado y RUT del proveedor, y
+              acepta el mismo numero emitido por otro proveedor.
+
+    RF-40     Construido y verificado. Un documento ilegible gasta intento; una
+              caida del servicio de reconocimiento no. La factura legible no
+              termina marcada como fallida por una caida externa.
+
+    RF-47     Construido y verificado. Aviso de reposicion por SMTP en el dia y
+              la hora que fija el local. Sin credenciales el sistema lo declara
+              y no marca las ordenes como enviadas. Fuera de alcance de esta
+              fase: el PDF de la orden y el envio directo al proveedor.
+
+    RF-49/50  Ajuste de alcance declarado y acordado por el equipo. Una pasarela
+              real exige cuenta de comercio y una habilitacion cuyo plazo no
+              depende del equipo, igual que los folios del SII. El despachador
+              esta construido con su patron de enrutamiento, su contingencia y
+              la segregacion contable del pago electronico frente al efectivo.
+
+    RF-51     Retirado. Conviene que aparezca en el backlog con ese estado: es
+              evidencia de que el equipo dio de baja un modulo ya construido
+              antes que presentar datos que no se sostienen.
+
+    RF-39     Cambio de version documentado. El modelo quedo deprecado y la
+              ingesta opera con una cascada de motores (commit eca0cf1).
+
+    RF-01, RF-02, RF-03, RF-05
+              Construidos y probados. ENFORCE_AUTH y VITE_AUTH_ACTIVA siguen
+              apagadas y deben encenderse juntas.
+
+
+================================================================================
+8. LOS 23 REQUISITOS QUE FALTAN EN EL PRODUCT BACKLOG
+================================================================================
+
+Mismo formato de tus tablas: ID, historia de usuario, requisito y regla, y
+criterio de aceptacion. Las prioridades son las del DAS.
+
+--- PRIORIDAD CRITICA (8) ---
+
+RF-23 | Como administrador, quiero saber cuantas unidades hay de cada producto,
+        para no vender lo que no tengo.
+        Control de stock fisico por producto, con soporte para existencia en
+        mostrador y en almacen central.
+        CRITERIO: el balance de unidades por producto refleja mostrador y
+        almacen, y toda salida lo descuenta.
+
+RF-29 | Como administrador, quiero registrar los datos tributarios del local,
+        para que los documentos salgan a nombre correcto.
+        RUT emisor valido, razon social, giro, direccion de casa matriz, codigo
+        de actividad economica y certificado digital X.509 (.p12/.pfx).
+        CRITERIO: los datos quedan guardados y los documentos emitidos los usan.
+        Un RUT con digito verificador invalido es rechazado.
+
+RF-30 | Como administrador, quiero cargar los folios que me entrega el SII,
+        para poder emitir documentos validos.
+        Importacion de archivos XML de CAF, validando la firma digital de la
+        autoridad tributaria y el rango de folios asignado.
+        CRITERIO: un CAF valido queda cargado con su rango disponible. Uno con
+        firma invalida se rechaza y no deja folios utilizables.
+
+RF-32 | Como administrador, quiero que el documento electronico se firme,
+        para que el SII lo acepte.
+        XML canonico conforme a la especificacion del SII, con el nodo
+        <Documento> firmado mediante RSA-SHA1.
+        CRITERIO: el XML generado valida contra el esquema del SII y su firma
+        verifica con el certificado del emisor.
+
+RF-38 | Como administrador, quiero subir la factura en el formato que me la
+        entregaron, para no tener que convertirla antes.
+        Carga de facturas en PDF vectorial, PDF escaneado o imagen (JPG, PNG).
+        CRITERIO: los tres formatos se aceptan y entran al mismo flujo de
+        lectura. Un formato no soportado se rechaza con el motivo.
+
+RF-53 | Como administrador, quiero que el sistema reintente solo cuando se cae
+        la conexion, para no perder ventas por un corte.
+        Transmision asincrona con reintentos escalonados (exponential backoff
+        con jitter) para evitar congestion de red.
+        CRITERIO: ante un corte la espera entre reintentos crece y no es la
+        misma para todos los terminales. La venta queda guardada en el equipo.
+
+RF-54 | Como administrador, quiero que una venta no se duplique arriba si se
+        reenvia, para que los informes no mientan.
+        POST /api/v1/sync/push persiste el lote en PostgreSQL de forma
+        idempotente.
+        CRITERIO: enviar dos veces la misma venta deja una sola fila en la nube
+        y no altera el stock dos veces.
+
+RF-57 | Como administrador, quiero saber si el sistema esta sano, para avisar
+        antes de que me quede sin vender.
+        GET /health audita la conectividad con PostgreSQL y SQLite y reporta
+        estado UP o DEGRADED.
+        CRITERIO: con los dos motores arriba responde UP; con la nube caida
+        responde indicando que el nodo local sigue operativo.
+
+--- PRIORIDAD ALTA (7) ---
+
+RF-15 | Como cajero, quiero cobrar sin soltar el teclado, para no demorar la
+        fila.
+        Atajos operativos: F2 cobrar, F4 cancelar, Enter confirmar, Esc limpiar.
+        CRITERIO: los cuatro atajos ejecutan su accion desde la pantalla de
+        venta sin usar el mouse.
+
+RF-17 | Como administrador, quiero registrar la plata que entra y sale de la
+        caja fuera de las ventas, para que el arqueo cuadre.
+        Registro de ingresos extraordinarios (inyeccion de cambio) y egresos
+        (pago a repartidor, retiro parcial de seguridad).
+        CRITERIO: cada movimiento queda con monto, motivo y usuario, y el cierre
+        del turno lo considera en el saldo teorico.
+
+RF-36 | Como administrador, quiero saber cuanto IVA voy a pagar, para no llevarme
+        la sorpresa a fin de mes.
+        Consolidacion de ventas y compras del periodo para predecir el impuesto
+        del formulario F29.
+        CRITERIO: el reporte del periodo entrega IVA debito, IVA credito y la
+        diferencia a pagar.
+
+RF-37 | Como administrador, quiero pasar la certificacion del SII, para operar
+        con software propio.
+        Ejecucion del set de pruebas de certificacion exigido por la Resolucion
+        74 para habilitar software propio.
+        CRITERIO: el set se genera completo y cada documento del set valida
+        contra el esquema del SII.
+
+RF-56 | Como administrador, quiero que el terminal reciba los precios que
+        cambie en la nube, para no actualizarlos dos veces.
+        Bajada al POS local de las novedades de catalogo y precios desde la nube.
+        CRITERIO: un precio cambiado arriba queda aplicado en el terminal tras
+        sincronizar, y el conteo de actualizados lo informa.
+
+RF-58 | Como administrador, quiero saber de donde salio cada proveedor, para
+        distinguir los que cargue yo de los que creo el sistema.
+        Los proveedores creados por la lectura de facturas quedan marcados con
+        origen_creacion = 'FACTURA' y el folio que los origino.
+        CRITERIO: la ficha del proveedor informa su origen, y el creado por una
+        factura nombra el folio.
+
+RF-60 | Como administrador, quiero que el folio de la factura sea el mismo sin
+        importar como se leyo, para no tener la misma compra dos veces.
+        Folio unificado entre los motores de lectura, de modo que el mismo
+        documento produzca el mismo folio.
+        CRITERIO: el mismo documento leido por el motor local o por el servicio
+        externo entrega un folio identico.
+
+--- PRIORIDAD MEDIA (7) ---
+
+RF-11 | Como cajero, quiero cobrar la bolsa con un boton, para cumplir la ley
+        sin buscarla en el catalogo.
+        Acceso rapido al cobro normativo de bolsas reutilizables (Ley N° 21.100),
+        con valor parametrizable.
+        CRITERIO: el boton agrega la bolsa al carrito al valor configurado y
+        queda registrada en la venta.
+
+RF-22 | Como administrador, quiero imprimir el cierre en la impresora del local,
+        para archivarlo en papel.
+        Formato del informe Z para impresoras termicas ESC/POS de 58 y 80 mm.
+        CRITERIO: el informe sale completo y legible en los dos anchos, sin
+        cortar columnas.
+
+RF-28 | Como administrador, quiero la ficha de cada proveedor, para contactarlo
+        sin buscar el papel.
+        Ficha con validacion de RUT chileno (modulo 11), razon social, giro,
+        telefono, email y condiciones comerciales.
+        CRITERIO: un RUT con digito verificador invalido se rechaza. La ficha
+        guarda y muestra los datos de contacto.
+
+RF-34 | Como administrador, quiero emitir guia de despacho, para trasladar
+        mercaderia sin que sea una venta.
+        Emision de guias electronicas tipo 52 para traslado no constitutivo de
+        venta o entrega diferida.
+        CRITERIO: la guia se emite con folio propio y no registra venta ni
+        ingreso de efectivo.
+
+RF-47 | Como administrador, quiero que me avise por correo que conviene reponer,
+        para no revisar el inventario a mano.
+        Aviso de reposicion por SMTP al correo del local, en el dia y la hora
+        que el local elige. Sin credenciales configuradas el sistema lo declara
+        y no marca las ordenes como enviadas. El PDF de la orden y el envio
+        directo al proveedor quedan fuera del alcance de esta fase.
+        CRITERIO: el aviso sale el dia y la hora configurados, una sola vez por
+        dia, y nombra que proveedor pasa y que conviene pedirle. Sin servidor de
+        correo el sistema informa que falta configurarlo.
+
+RF-48 | Como administrador, quiero saber cuantos dias me queda de un producto,
+        para pedirlo antes de quedarme sin el.
+        Estimacion de dias restantes hasta stock cero segun la tendencia de
+        ventas.
+        CRITERIO: el panel informa los dias estimados por producto a partir de
+        la velocidad de venta, y no proyecta sobre productos sin historial.
+
+RF-59 | Como administrador, quiero conservar el documento de cada compra, para
+        tenerlo cuando lo pidan el SII o el contador.
+        El documento original queda vinculado a su registro en factura_ingresos
+        y se guarda ademas en la nube, porque la ruta local apunta al equipo del
+        local y por si sola no es respaldo.
+        CRITERIO: el documento se descarga con su tipo original. Si el archivo
+        local no esta, se restaura desde la nube informando el origen.
+
+--- RETIRADO (1) ---
+
+RF-51 | Tendencias de mercado (Mercado Libre y AliExpress). RETIRADO. Obtener
+        referencias de precios en esos servicios exige una aplicacion registrada
+        y un proceso de autorizacion cuyo plazo no depende del equipo. La
+        implementacion existente no consultaba ninguno de los dos: derivaba los
+        indicadores del largo del nombre del producto. Se dio de baja el modulo
+        y la pantalla fue reemplazada por sugerencias calculadas sobre las
+        ventas del propio local.
+
+Con esto el backlog pasa de 37 a 60 requisitos y cuadra con el DAS: 34 criticos,
+16 altos, 9 medios y 1 retirado.
+
+
+================================================================================
+9. LO QUE QUEDA
+================================================================================
+
+DE MI LADO
+
+    1. El empaquetado en Electron. Es lo unico mio pendiente. El riesgo tecnico
+       ya esta descartado: Electron 44.9.0 trae Node 24.22.0, y DatabaseSync, la
+       base en archivo dentro de userData y PRAGMA foreign_keys funcionan.
+
+DE TU LADO
+
+    1. El plan de pruebas.
+    2. Subir al repositorio de titulo los tres documentos de metodologia, con
+       las correcciones de la seccion 6.
+    3. Decidir si tomas el cambio del codigo de estado del parcial o prefieres
+       que lo revierta.
+    4. La clave de Gemini de produccion, por el canal aparte que acordamos.
+       NUNCA en un archivo del repositorio ni en estos documentos.
+
+DEL EQUIPO
+
+    1. El minimarket para la prueba con usuarios. Tienes razon en que no ha
+       avanzado y que lo dije hace dos semanas. Propongo que lo cerremos esta
+       semana con una de estas dos: o conseguimos el local, o lo declaramos
+       como limitacion en el informe final y hacemos la prueba con dos o tres
+       personas que no conozcan el sistema, documentando que no es un local
+       real. Lo segundo es defendible; dejarlo sin decidir hasta la ultima
+       semana no.
+    2. Que WhatsApp salio porque empezaron a cobrar, dicho tal cual en el
+       informe. De acuerdo contigo: no es que no alcanzaramos, es que el canal
+       dejo de ser gratis durante el proyecto.

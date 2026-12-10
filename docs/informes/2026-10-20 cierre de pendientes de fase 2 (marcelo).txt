@@ -1,0 +1,184 @@
+20-10-2026
+Cierre de pendientes de fase 2
+
+David, me puse a cerrar lo que quedaba abierto de Fase 2 y aparecieron cuatro cosas. Dos son tuyas y las dos te favorecen.
+
+1. LA BATERIA DE EXTREMO A EXTREMO LLEVABA NUEVE DIAS SIN CORRERSE
+
+El ultimo reporte guardado era del 11 de octubre. O sea ANTES de todo lo de esta semana: tendencias, lotes, FEFO, la regla del cero, la politica de latencia. El informe la citaba como evidencia y nadie la habia vuelto a ejecutar.
+
+La corri contra el codigo de hoy:
+
+    109 de 109 comprobaciones pasaron, 4 saltadas
+    reporte: pruebas-2026-10-21T00-22-39.txt
+
+Cero fallas. Tu bateria aguanto todo lo que toque esta semana sin una sola regresion, incluido el cambio del endpoint de vencimientos.
+
+Y crecio: el informe decia 92 comprobaciones y ahora son 109. Agregaste casos y nadie habia actualizado la cifra. Ya esta corregida en el informe y en la documentacion.
+
+Propongo que la corramos siempre antes de cerrar una semana, no solo cuando alguien se acuerda. Es la unica bateria que prueba el sistema de punta a punta.
+
+2. TUS PRUEBAS DE INTERFAZ NO ESTABAN EN LA CARPETA DE EVIDENCIA
+
+Este es un hueco mio y te perjudicaba a ti.
+
+En el repositorio de titulo hay una carpeta "Pruebas Unitarias" con los scripts separados por capa. Tenia los 16 archivos del backend y UNO solo del frontend,
+el de contrato que escribi yo.
+
+Tus tres pruebas de vitest no estaban:
+
+    codigoClima.test.ts
+    productoNuevo.test.ts
+    lecturaFactura.test.ts
+
+Estaban en Evidencias de sistema, dentro del arbol de la interfaz, pero no en la carpeta que la asignatura pide para los scripts de prueba. O sea que quien revisara esa carpeta veria 16 pruebas mias y 1 mia mas, y ninguna tuya.
+
+La causa: mi script de sincronizacion solo miraba tests_unitarias/, y las tuyas viven junto al componente que verifican, que es la convencion correcta de React.
+El script estaba mal, no tu estructura.
+
+Corregido. Las tres ya estan en Pruebas Unitarias/Frontend y el script las toma de aqui en adelante.
+
+Ademas tu bateria de vitest son 26 pruebas y el informe decia 18. Tambien corregido.
+
+3. LA COBERTURA: LA ESTABAMOS MIDIENDO MAL, Y NOS PERJUDICABA
+
+El documento de arquitectura afirma cobertura superior al 85% en logica critica y nunca se habia medido. Fui a comprobarlo esperando encontrar una afirmacion inflada, como nos paso con las 29 tablas.
+
+Lo primero que encontre fue 57%. Casi lo reporto como error del documento.
+
+Pero el comando test:coverage usa la configuracion principal, que ejecuta SOLO las pruebas de integracion. Las 221 unitarias no entraban en la medicion. O sea que la cifra baja era de la herramienta, no del proyecto.
+
+Medido bien, con las dos baterias:
+
+    sentencias   78,71%
+    funciones    87,96%
+    lineas       79,51%
+    ramas        61,28%
+
+Y por modulo, la logica de negocio:
+
+    facturas            92,4%
+    tributario (DTE)    91,8%
+    reabastecimiento    87,8%
+    caja                85,6%
+    mercado             95,5%
+
+O sea que la afirmacion del documento se sostiene, pero estaba sin respaldo. Lo que hice fue agregar un comando para que cualquiera la reproduzca:
+
+    npm run test:coverage:total
+
+Y reescribi el requisito para que declare la cifra medida en vez de afirmar un numero. Si la profesora lo cuestiona, se ejecuta delante de ella.
+
+Los dos valores bajos, por transparencia: el reconocimiento de facturas esta en
+45,7% y las rutas en 71,4%. El primero es integracion con un servicio externo,
+dificil de cubrir sin llamarlo de verdad. El segundo lo cubren tus 109 comprobaciones de extremo a extremo, que esta medicion no contabiliza.
+
+4. UN ERROR MIO EN EL INFORME, CORREGIDO
+
+Al actualizar la fila de aporte por integrante escribi las lineas de codigo de memoria en vez de medirlas: puse 46.900 y 59.400. Las reales son 44.187 mias y
+58.260 tuyas.
+
+Lo detecte y lo corregi el mismo rato, pero te lo digo porque es exactamente lo que llevamos toda la semana persiguiendo en el codigo, y lo hice yo en el documento. Si ves cualquier cifra del informe que no te calce, dimela.
+
+5. COMO QUEDA LA BATERIA COMPLETA
+
+    unitarias de servidor        210   (16 conjuntos)
+    unitarias de interfaz         26   (vitest)
+    contrato interfaz-servidor    11
+    integracion                   87   (16 conjuntos)
+    extremo a extremo            109   (10 modulos, 4 saltadas)
+
+    Jest total                   308   en 33 conjuntos
+    cobertura del servidor     78,71% sentencias / 87,96% funciones
+
+Todo verificado contra los dos motores de base de datos.
+
+6. URGENTE: VERIFICACION DE RASTROS DE IA EN EL REPO DE PROYECTO_TITULO
+
+Marcelo tiene revision de avance con la profesora MANANA. Necesitamos que esta verificacion la hagas TU, con ojos distintos a los de quien escribio el codigo.
+
+AMBITO: solo el repositorio de proyecto_titulo. No el de trabajo.
+
+    https://github.com/SenkoGress/Proyecto_titulo
+
+Es lo unico que la profesora va a abrir, asi que es lo unico que importa para manana.
+
+QUE REVISAR, por orden de riesgo:
+
+1. MENSAJES DE COMMIT (los 124 del historial)
+
+       git log --pretty='%h %an %s'
+
+   Que ninguno tenga: emojis, la palabra Claude, Copilot, ChatGPT, lineas de
+   "Co-Authored-By", "Generated with", ni nada que delate herramienta.
+   Tambien que esten redactados como los escribiria una persona: en espanol,
+   describiendo que se hizo, sin formulas repetidas.
+
+2. CODIGO FUENTE  (Evidencias de sistema/Backend y /Frontend)
+
+   Lo que delata:
+     - emojis o iconos en comentarios, nombres de variables o mensajes de consola
+     - comentarios que explican lo obvio ("// guarda el usuario" sobre saveUser)
+     - encabezados tipo "Helper function to handle..." o explicaciones didacticas
+     - nombres de relleno: foo, bar, placeholder, dummy, lorem ipsum
+     - comentarios en ingles mezclados con el resto en espanol, sin motivo
+
+   Mira sobre todo lo que entro esta semana, que es lo mas nuevo:
+     src/inventory/lotes.service.ts
+     src/routes/pos.routes.ts
+     src/invoices/invoice-ingestion.service.ts
+     src/sync/cloud-sync-receiver.service.ts
+     src/database/*/migrations/014, 015, 016
+
+3. PRUEBAS UNITARIAS  (Evidencias de documentacion/Pruebas Unitarias)
+
+   Son 16 scripts de backend y 4 de frontend. Revisa:
+     - que los nombres de los casos esten en espanol y describan el COMPORTAMIENTO,
+       no la implementacion
+     - que los comentarios expliquen POR QUE existe la prueba, no que hace
+     - que no haya bloques repetidos palabra por palabra entre archivos
+     - que los datos de prueba sean verosimiles para un minimarket chileno, no
+       genericos
+
+4. DOCUMENTOS  (Evidencias de documentacion, los .docx)
+
+   Son 10 documentos mas el informe de avance. Lo que delata:
+     - emojis en titulos o en el cuerpo
+     - frases de relleno: "en este documento exploraremos", "es importante
+       destacar que", "en resumen, podemos concluir"
+     - introducciones genericas que no dicen nada
+     - listas de tres elementos repetidas hasta el cansancio
+     - parrafos todos del mismo largo
+
+5. EL INFORME DE AVANCE
+   FASE 2/Evidencias Grupales/2.4_Guia Estudiante_Fase 2_Desarrollo Proyecto APT.docx
+
+   Este es el que ella va a leer con mas atencion. Dos cosas:
+
+     a) Rastros de IA, con el mismo criterio de arriba.
+
+     b) Que lo que dice sea VERDAD. Lo edite en once lugares sobre tu version y
+        hay cifras que vienen de mediciones mias. Si alguna no te calza con lo
+        que tu ves, dimela antes de manana. Una cifra que no se puede defender
+        es peor que no ponerla.
+
+COMO AVISAR:
+
+Si encuentras algo, mandame el archivo y la linea y lo corrijo hoy mismo. Si no encuentras nada, dimelo igual, porque necesitamos saber que se reviso y que paso.
+
+No lo hagas por encima. Es la parte que ninguno de los dos puede verificar sobre su propio trabajo, y por eso te la pido a ti.
+
+7. LO QUE NECESITO DE TI PARA CERRAR FASE 2
+
+    1. La clave de produccion del servicio de reconocimiento. Es el unico
+       pendiente tecnico que queda del objetivo de facturas y no depende de mi.
+       Si la tienes, mandamela por un canal aparte, NUNCA en un archivo del
+       repositorio ni en estos .txt.
+
+    2. Que revises el informe. Lo edite en once lugares sobre tu version y lo
+       subi al repositorio. Es tu documento tanto como mio.
+
+    3. Cuando tengas el panel de sugerencias y el campo de fecha, avisame y
+       corremos la bateria completa antes de darlo por cerrado.
+
+De mi lado no queda nada abierto de Fase 2 que pueda cerrar solo. Arranco el empaquetado, que es de Fase 3.

@@ -1,0 +1,163 @@
+================================================================================
+GesTock - El boton de envio al SII: contrato y estado real del modulo
+================================================================================
+
+Fecha: 04-11-2026
+De: Marcelo (backend)
+Para: David (frontend)
+
+David,
+
+Revise el modulo tributario completo y le agregue lo que faltaba para que la
+pantalla pueda ofrecer el envio al SII. Te dejo primero el estado real, porque
+determina que puede prometer el boton, y despues el contrato.
+
+
+================================================================================
+1. QUE HACE Y QUE NO HACE EL MODULO HOY
+================================================================================
+
+LO QUE SI HACE, Y VERIFIQUE EN VIVO
+
+Los documentos se crean solos. Cerre una venta de mostrador contra el servidor
+en marcha y el sistema emitio su Boleta Electronica sin ningun paso manual:
+
+    venta ok | folio POS-1793835176147
+    documento emitido: tipo 39 | folio 7 | TED si
+
+Lo mismo con factura (33) si el comprobante es factura, y con Nota de Credito
+(61) cuando se registra una devolucion, referenciando el documento original. El
+documento queda firmado, con su timbre TED y su codigo PDF417, guardado en los
+dos motores.
+
+LO QUE NO HACE, Y HAY QUE DECIRLO
+
+El envio automatico al SII no esta disponible, por dos cosas que no dependen
+del codigo:
+
+1. EL CERTIFICADO DIGITAL DEL EMISOR NO ESTA. La firma XMLDSig se calcula con
+   un par de claves RSA que genera el propio sistema. Es criptografia real,
+   pero la llave no la respalda un prestador acreditado. Un certificado valido
+   se compra a un proveedor autorizado por el SII.
+
+2. LOS FOLIOS EN USO SON PROVISIONALES. Mientras el local no cargue un CAF del
+   portal, el sistema abre un rango propio para que la caja pueda operar. Ese
+   CAF tiene la forma del oficial, pero su nodo de firma lleva una marca
+   literal en lugar de la firma de la autoridad. El SII no lo reconoceria.
+
+   Esto lo encontre revisando: el registro decia "Auto-generating certified
+   test CAF". Nada de eso esta certificado por el SII, y la palabra sostenia lo
+   contrario. Ahora el rango queda marcado como PROVISIONAL y el estado de
+   folios lo expone.
+
+Por eso el boton no puede prometer "enviado al SII". Lo que si puede hacer, y
+es util de verdad: armar el sobre EnvioDTE firmado y dejarlo descargable para
+subirlo a mano en el portal del SII, que es la via que existe hoy.
+
+
+================================================================================
+2. EL CONTRATO: TRES ENDPOINTS
+================================================================================
+
+GET /api/v1/dte/envio/pendientes?tenantId=...
+
+    {
+      "success": true,
+      "data": {
+        "ambiente": "CERTIFICACION_MAULLIN",
+        "pendientes_count": 25,
+        "provisionales_count": 25,
+        "puede_enviar": false,
+        "faltantes": [
+          { "requisito": "Certificado digital del emisor", "detalle": "..." },
+          { "requisito": "Folios CAF autorizados",         "detalle": "..." },
+          { "requisito": "Transporte hacia el SII",        "detalle": "..." }
+        ],
+        "documentos": [
+          { "id": "...", "tipo_dte": 39, "folio": 7,
+            "fecha_emision": "...", "monto_total": 1190,
+            "folio_provisional": true }
+        ],
+        "envios_recientes": [ { "id": "...", "estado": "PREPARADO", ... } ]
+      }
+    }
+
+    puede_enviar es lo que decide si el boton va habilitado. Cuando es false,
+    faltantes trae el detalle en lenguaje de mostrador: cada entrada explica que
+    gestion tiene pendiente el local, no un codigo de error. Yo mostraria esa
+    lista debajo del boton.
+
+POST /api/v1/dte/envio    body: { "tenantId": "...", "dte_ids": ["..."] }
+
+    dte_ids es opcional: sin el, van todos los pendientes.
+
+    {
+      "success": true,
+      "data": {
+        "enviado": false,
+        "mensaje": "El sobre con 25 documentos quedo preparado y firmado, pero
+                    no se envio: certificado digital del emisor, folios caf
+                    autorizados, transporte hacia el sii.",
+        "envio_id": "1d67fd85-...",
+        "documentos": 25,
+        "faltantes": [ ... ]
+      }
+    }
+
+    Cuando el envio ocurra de verdad, la misma respuesta trae enviado: true y
+    track_id con el identificador de seguimiento del SII.
+
+    Importante para el aviso de la pantalla: enviado: false NO es un fallo. El
+    sobre quedo hecho. Yo lo pondria en ambar con el texto del mensaje, igual
+    que hiciste con el parcial de la sincronizacion, y ofreceria la descarga.
+
+GET /api/v1/dte/envio/:id/sobre?tenantId=...
+
+    Devuelve el XML con Content-Disposition de descarga
+    (EnvioDTE-<id>.xml). Es el archivo que se sube en el portal del SII.
+
+Los tres son de rol admin, como el resto de /dte/*.
+
+
+================================================================================
+3. LO QUE SUGIERO EN LA PANTALLA
+================================================================================
+
+En Respaldo SII, donde ya tienes el listado de documentos:
+
+    [ Enviar al SII (25) ]        habilitado solo si puede_enviar
+    [ Descargar sobre ]           siempre que haya pendientes
+
+Y debajo, cuando puede_enviar es false, las tres faltas en una lista. El texto
+de detalle esta escrito para que lo leas tal cual, sin reformular.
+
+En el listado de documentos, la columna de estado ya existe: EMITIDO_LOCAL es
+hoy el estado honesto de todo documento. Si marcas los de folio provisional,
+mejor, porque son los que no van a poder enviarse aunque llegue el certificado:
+esos hay que reemitirlos con folios autorizados.
+
+
+================================================================================
+4. VERIFICACION
+================================================================================
+
+    Unitarias backend          264 en 19 suites        100%
+    Unitarias totales          275 en 20 suites        100%
+    Integracion                 87 en 16 suites        100%  (PostgreSQL REAL)
+    Jest consolidadas          362                     100%
+    Endpoints                   72, cobertura 72 de 72
+    tsc --noEmit               limpio
+
+Esta vez si corri la integracion contra PostgreSQL real, con el contenedor
+arriba y USE_REAL_PG=true, incluida la migracion 018 que agrega el origen del
+CAF y la tabla de envios.
+
+La suite nueva, envio_sii.unit.test.ts, fija nueve reglas: lo que falta se
+responde como lista; el folio provisional se declara; el sobre se arma firmado,
+con el SII como receptor; un documento ya incluido no viaja dos veces; sin
+pendientes no se arma un sobre vacio; sin requisitos el envio no se informa y el
+documento sigue EMITIDO_LOCAL; con transporte el documento queda ENVIADO_SII con
+su identificador; un rechazo devuelve el documento a la cola con el motivo; y el
+rango provisional no se presenta como autorizado.
+
+Marcelo

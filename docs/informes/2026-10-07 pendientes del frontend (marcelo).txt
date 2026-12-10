@@ -1,0 +1,113 @@
+07-10-2026
+Pendientes del frontend
+
+0. CAMBIOS QUE YA QUEDARON APLICADOS EN EL FRONT (REVISAR)
+Antes de separar el trabajo se corrigio un error que dejaba al cajero con
+HTTP 403 en
+pantallas que si tiene permitidas. Estan en la copia de trabajo, sin commit. Revisalos y, si prefieres otra solucion, se pueden revertir sin problema:
+- features/proveedores/hooks/useProveedores.ts
+- features/replenishment/hooks/useReplenishment.ts
+- features/configuracion/hooks/useConfiguracion.ts
+useProveedores, useSugerenciaPedido y useCorreo llevan "enabled:
+useEsAdmin()".
+Esas rutas son solo de admin; antes el cajero las pedia y recibia
+403 en cada carga
+(el menu lateral las llama via useNotificaciones).
+- features/notificaciones/hooks/useNotificaciones.ts
+"cargando" usa sugerencia.isLoading en vez de isPending. Con la consulta apagada,
+isPending queda en true para siempre (TanStack Query v5) y el cajero veria cargando sin fin.
+- features/inventario/components/visual/PanelSugerenciaPedido.tsx
+No se muestra al cajero (pedir a proveedores es tarea del admin).
+- lib/api/endpoints.ts
+Se quito el comentario que decia que las rutas de auth no existian.
+- features/replenishment/hooks/useReplenishment.ts
+Se corrigio el comentario que decia que GET /replenishment/suggest crea ordenes de compra: ya no las crea (persist: false en el backend).
+Del lado del backend, el cajero ahora puede usar las rutas DTE del comprobante de venta:
+GET /dte/config, GET /dte/list, GET /dte/:id/receipt, GET /dte/:id/xml y
+
+-- 1 of 4 --
+
+POST /dte/send-email. El resto de /dte y /config sigue siendo solo admin.
+1. PRIORIDAD ALTA
+1.1 El usuario de las ventas, la caja y las devoluciones sale fijo del
+.env
+Archivos: features/pos/hooks/useCobrarVenta.ts (linea ~57),
+features/caja/api/caja.api.ts (lineas 17, 27 y 38),
+features/ventas/api/ventas.api.ts (linea 35),
+features/inventario/utils/movimientos.ts (linea 51).
+Problema: se envia usuario_id = env.usuarioId (VITE_USUARIO_ID), no el usuario que inicio sesion. Todas las ventas y aperturas de caja quedaban a nombre del mismo usuario.
+Backend: ya se corrigio. Con sesion iniciada, el backend reemplaza el usuario_id del body por el id del token, asi que los datos nuevos ya quedan bien.
+Que falta en el front: usar useUsuario()?.id (sesionStore) en vez de env.usuarioId, y en movimientos.ts mostrar el nombre real del usuario en vez de comparar contra el id fijo.
+Cuando este hecho, VITE_USUARIO_ID se puede eliminar de env.ts y de
+.env.example.
+1.2 El tenant tambien sale fijo del .env
+26 usos de env.tenantId (httpClient.ts agrega X-Tenant-ID y tenant_id a cada peticion).
+Backend: ahora, con token, si el tenant declarado en la peticion
+(cabecera, query o
+body) es distinto al del token, responde 403. Hoy funciona porque
+VITE_TENANT_ID es
+igual al tenant demo, pero un usuario de otro comercio recibiria 403 en todo.
+Que falta: tomar el tenant de
+useSesionStore.getState().usuario?.tenant_id cuando hay
+sesion (en httpClient.ts basta con cambiarlo en el interceptor) y dejar env.tenantId solo para el login.
+1.3 Pantalla para cambiar la contrasena (endpoint nuevo)
+En produccion ya no se crean las cuentas demo (admin123 / cajero123).
+El primer admin
+se crea con las variables INITIAL_ADMIN_EMAIL /
+INITIAL_ADMIN_PASSWORD y debe poder
+cambiar su clave. Ademas, el arranque ya no restablece las claves demo, asi que cambiarlas por fin es permanente.
+Endpoint: PUT /api/v1/auth/password (requiere Authorization: Bearer)
+Body: { "password_actual": "...", "password_nueva": "..." }
+200: { success: true, message: "ContraseÃ±a actualizada" }
+
+-- 2 of 4 --
+
+400: faltan datos, la nueva tiene menos de 8 caracteres o es igual a la actual
+401: sin token, token invalido o contrasena actual incorrecta
+Sugerencia: agregarla en Configuracion (visible para admin y cajero),
+con
+confirmacion de la clave nueva. Ojo: el interceptor de httpClient.ts cierra la sesion ante cualquier 401 si hay token; aqui un 401 significa "clave actual incorrecta", asi que conviene excluir esta ruta del cierre automatico o mostrar el error antes.
+1.4 Manejo del HTTP 403
+httpClient.ts solo trata el 401. Ahora el backend puede responder 403 por rol o por comercio distinto. Sugerencia: mostrar un aviso claro ("No tienes permiso para esta accion") en vez de un error generico, y no reintentar.
+2. PRIORIDAD MEDIA
+2.1 Tamano del bundle de produccion
+vite build genera un JS principal de 2,0 MB (600 KB comprimido), con advertencia de
+Vite (>500 KB). Sugerencia: cargar cada pagina con React.lazy +
+Suspense en
+app/router/router.tsx (hoy importa las 11 paginas de forma estatica)
+y separar
+@mui/x-charts y @mui/x-data-grid en chunks propios. La caja deberia cargar primero y rapido.
+2.2 Vulnerabilidades en dependencias del front (npm audit en front-end/)
+- seroval / solid-js (2 criticas): vienen de @tanstack/react-query- devtools; solo afectan al entorno de desarrollo, no al build.
+- source-map-js (1 alta).
+Se resuelven con "npm audit fix" dentro de front-end/. Verificar despues con npx tsc -b, npx oxlint y npx vite build.
+2.3 Pruebas E2E solo con rol admin
+tests_e2e_frontend/lib/cliente.mjs inicia sesion solo como admin, por eso no se detecto el 403 del cajero. Sugerencia: agregar una pasada con cajero@gestock.cl que verifique que las rutas del cajero responden 200 y las de admin responden 403.
+Recordar que en produccion ya no existen las cuentas demo; el cliente ya acepta
+GESTOCK_ADMIN_EMAIL / GESTOCK_ADMIN_PASSWORD por variable de entorno.
+
+-- 3 of 4 --
+
+2.4 README de tests_e2e_frontend con ruta personal
+El README indica: cd "C:/Users/david/OneDrive/Escritorio/gestock".
+Cambiarlo por una
+ruta relativa a la raiz del proyecto (por ejemplo "npm run dev" desde la raiz y
+"npm run test:e2e:frontend").
+3. PRIORIDAD BAJA
+3.1 Endpoints declarados y no usados en lib/api/endpoints.ts:
+auth.perfil (/auth/me) y caja.movimientos (/caja/movimientos).
+Usarlos o quitarlos.
+/auth/me serviria para validar la sesion guardada al recargar la pagina.
+3.2 features/configuracion/pages/ConfiguracionPage.tsx (linea ~20):
+esAdmin = !usuario || usuario.rol === 'admin' trata como admin a quien no tiene sesion. Hoy no se nota porque la ruta esta protegida, pero conviene usar useEsAdmin().
+4. CAMBIOS DE REPOSITORIO QUE TE AFECTAN
+- Las notas de trabajo *-MARCELO.* y *-DAVID.*, AGENTS.md, el .docx de la raiz y la carpeta tests_e2e_frontend/reportes/ dejaron de versionarse
+(.gitignore). Los archivos
+siguen en cada computador, pero ya no viajan por git; estas notas habra que enviarlas por otro medio.
+- Jest del backend paso de v29 a v30 (npm install en la raiz despues de hacer pull).
+- docker-compose.yml ahora exige JWT_SECRET (minimo 32 caracteres) para levantar en modo produccion.
+Estado verificado al cierre: tsc sin errores (back y front), oxlint sin advertencias,
+vite build correcto, Jest 81 de integracion + 126 unitarias (100%), E2E
+81 de 81.
+
+-- 4 of 4 --

@@ -1,0 +1,163 @@
+================================================================================
+GesTock - El boton de sincronizar: tres defectos encadenados, corregidos
+De:    Marcelo (backend)
+Para:  David (frontend)
+Fecha: 21-10-2026
+Sobre: el error al presionar Sincronizar
+================================================================================
+
+David, reproduje tu error y encontre tres defectos, uno detras del otro. Los tres
+estan corregidos y verificados contra el servidor corriendo.
+
+No era tu codigo. El boton llamaba bien al endpoint.
+
+
+================================================================================
+1. LO QUE PASABA
+================================================================================
+
+Presionando el boton, la respuesta era esta:
+
+    HTTP 500
+    invalid input syntax for type uuid: "prod-bolsa-reutilizable-21368"
+
+O sea un error crudo del motor de base de datos, sin decir que producto, sin
+decir que venta, y sin forma de avanzar desde la caja.
+
+DEFECTO 1: UN PRODUCTO CON IDENTIFICADOR QUE NO ES UUID
+
+    En el terminal habia un producto con este id:
+
+        prod-bolsa-reutilizable-21368
+        "Bolsa Reutilizable Ecologica (Ley N° 21.368)"
+
+    Escrito a mano, no generado. Se creo el 11-09 con origen CATALOGO.
+
+    SQLite declara los identificadores como TEXT y acepta cualquier cadena. La
+    nube los declara UUID y la rechaza. Resultado: el producto vivia tranquilo en
+    el terminal y hacia fallar la sincronizacion de cualquier venta que lo
+    incluyera.
+
+    Busque en el codigo quien lo creo asi y no esta: fue una insercion manual o
+    de una siembra que ya no existe. Por eso la correccion no es cambiar codigo
+    de creacion, es normalizar lo que ya quedo mal.
+
+DEFECTO 2: UNA VENTA MALA BLOQUEABA TODAS LAS DEMAS
+
+    El motor enviaba TODAS las ventas pendientes en un solo lote y en una sola
+    transaccion. Una sola venta rechazada revertia el lote entero.
+
+    En tu caso habia 2 ventas pendientes: una correcta y la de la bolsa. Ninguna
+    se podia sincronizar, y nunca iban a poder, porque el problema no se arregla
+    reintentando.
+
+DEFECTO 3: LA VENTA NO LLEVABA SUS PRODUCTOS
+
+    Este aparecio al corregir los dos anteriores, y es el de fondo.
+
+    El producto se creo en el terminal y NUNCA se replico a la nube. La
+    sincronizacion enviaba la venta y su detalle, pero no el producto que el
+    detalle referencia. La nube rechazaba el detalle por clave foranea.
+
+    O sea que cualquier producto creado localmente dejaba atascada para siempre
+    la primera venta que lo usara.
+
+
+================================================================================
+2. LO QUE CORREGI
+================================================================================
+
+a) NORMALIZACION DE IDENTIFICADORES AL ARRANCAR
+
+   Se suma a los parches idempotentes que ya corren al iniciar el sistema.
+   Detecta productos cuyo id no tiene forma de UUID, les asigna uno y arrastra
+   las referencias en detalle_venta, historial_stock, movimientos_inventario,
+   producto_proveedores, mermas, lotes y purchase_order_details.
+
+   Un detalle que me costo: actualizar el producto primero viola la clave
+   foranea, porque las filas hijas todavia apuntan al id viejo. SQLite permite
+   aplazar esa verificacion hasta el cierre de la transaccion con
+   PRAGMA defer_foreign_keys = ON. Sin eso el parche falla y revierte.
+
+   En tu equipo va a correr solo la proxima vez que levantes el backend. Vas a
+   ver esta linea en el log:
+
+       Identificador de producto normalizado a UUID para permitir la
+       sincronizacion
+
+b) CADA VENTA VIAJA POR SEPARADO
+
+   El envio dejo de ser un lote unico. Cada venta es su propia transaccion, que
+   es la granularidad correcta: la venta es la unidad de trabajo de la caja.
+
+   Si una falla, las demas se sincronizan igual.
+
+c) LA VENTA LLEVA LOS PRODUCTOS QUE REFERENCIA
+
+   SyncPushItem ahora incluye un arreglo `productos` con los que aparecen en su
+   detalle. El receptor los registra en la nube antes de insertar el detalle, con
+   origen_creacion = 'SINCRONIZACION' para que se distingan.
+
+   Es el mismo criterio que ya usaba la ingesta de facturas, que crea el
+   proveedor que no existe antes de registrar la compra.
+
+
+================================================================================
+3. LO QUE TE CAMBIA EN LA PANTALLA
+================================================================================
+
+El mensaje de error dejo de ser un volcado del motor. Ahora cuando algo queda
+pendiente dice:
+
+    "Se sincronizaron 1 de 2 ventas. 1 quedaron pendientes: <motivo>"
+
+Dos cosas para tu manejo del resultado:
+
+    1. success = false YA NO significa que no se sincronizo nada. Puede haber
+       ventas sincronizadas y otras pendientes en la misma respuesta. Conviene
+       que el aviso lo refleje: mostrar synced_sales_count y failed_sales_count
+       en vez de un si o un no.
+
+    2. El campo message ya viene redactado para mostrarse tal cual.
+
+La forma de la respuesta no cambio. Si no tocas nada, sigue funcionando.
+
+
+================================================================================
+4. COMO LO VERIFIQUE
+================================================================================
+
+Contra el servidor corriendo y PostgreSQL real, no con simulaciones:
+
+    antes    HTTP 500, invalid input syntax for type uuid
+    paso 1   HTTP 500, "Se sincronizaron 1 de 2 ventas" <- ya aisla
+    paso 2   HTTP 200, "Sincronizacion completada: 1 ventas respaldadas"
+
+Y comprobado en la nube despues:
+
+    la bolsa en la nube        Bolsa Reutilizable Ecologica / SINCRONIZACION
+    detalles de esa venta      2
+    pendientes en el terminal  0
+
+Van 5 pruebas unitarias en sincronizacion_resiliente.unit.test.ts, incluida una
+que simula una nube que rechaza una venta y acepta la otra.
+
+
+================================================================================
+5. LO QUE NECESITO QUE REVISES
+================================================================================
+
+    1. Que al presionar Sincronizar en tu equipo ya no falle. Levanta el backend
+       primero, para que corra el parche.
+
+    2. Si tienes mas productos con id raro, el parche los va a normalizar todos y
+       lo va a decir en el log. Avisame cuantos fueron, por curiosidad y porque
+       quiero saber si hubo una siembra vieja que los creo.
+
+    3. Si quieres ajustar el aviso para el caso de sincronizacion parcial, dime y
+       te paso los campos exactos.
+
+Una cosa mas: gracias por reportarlo con el detalle de cuando pasa. El defecto 3
+no lo habriamos encontrado nunca sin una venta real que referenciara un producto
+local, y no hay prueba automatica que lo hubiera detectado antes porque las
+pruebas usaban productos sembrados en los dos motores.

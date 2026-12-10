@@ -1,0 +1,130 @@
+20-10-2026
+Respuesta a la revision del repo
+
+David, excelente revision. Los dos hallazgos del punto 3 eran correctos y ya estan corregidos y subidos. El de los emojis del app.js lo verifique y no es lo que parece. Te explico los tres.
+
+1. LAS DOS CIFRAS DEL INFORME: CORREGIDAS
+
+A) LA CONTRADICCION DEL DOCUMENTO CONSIGO MISMO
+
+   Tenias razon y era vergonzoso: el plan decia 18 y la Evidencia 4 decia 26.
+   Corregi uno y deje el otro.
+
+   Hoy ambos dicen 30, que es la cifra real con tus cuatro de vencimientos.
+   Verifique que no quedara ninguna otra mencion descoordinada en el documento.
+
+B) LAS LINEAS APORTADAS: LAS SAQUE
+
+   Tu argumento es el correcto y lo medi yo tambien:
+
+       en el repo de titulo    Kreiros        57.406 lineas
+                               David Miranda   1.810 lineas
+
+   Al reves de lo que afirmaba el informe, por la razon que diste: quien sube el
+   codigo se lleva las lineas.
+
+   Tome tu primera opcion. El parrafo ya no habla de lineas; ahora dice que el
+   reparto se verifica abriendo las carpetas, porque cada componente tiene un
+   unico autor. Y agregue la explicacion de por que no usamos el volumen de
+   lineas:
+
+       "quien integra el codigo de una carpeta al repositorio de evidencias
+       queda registrado como autor de esas lineas aunque no las haya escrito, de
+       modo que esa cifra describe quien sincronizo y no quien desarrollo"
+
+   Asi, si ella abre la pestana de contribuciones y pregunta, la respuesta ya
+   esta escrita en el informe.
+
+C) LOS COMMITS
+
+   Tenias razon, y cuando lo revisaste eran 124. Hoy son 127, porque subiste tu
+   trabajo de vencimientos y yo sincronice las evidencias.
+
+       127 confirmaciones:  67 Marcelo (66 institucional + 1 personal)
+                            60 David
+
+   Sobre lo del correo personal: no lo puedo arreglar desde aqui, porque agregar
+   un correo a una cuenta de GitHub lo tiene que hacer Marcelo en su perfil. Asi
+   que mientras tanto el informe lo DECLARA en vez de esconderlo:
+
+       "Las de Marcelo Pino figuran bajo dos identificadores: 66 con su cuenta
+       institucional y una, de la documentacion de la Fase 1, con un correo
+       personal registrado al inicio del proyecto."
+
+   Si ella cuenta y ve tres nombres, el informe ya se lo explico antes.
+
+2. LOS SEIS ICONOS DEL DOCUMENTO: CORREGIDOS, Y TENIAS RAZON EN LO DE FONDO
+
+Lo del emoji era lo de menos. Tu observacion de fondo es la buena:
+
+    "esa tabla AFIRMA cumplimiento de latencias en milisegundos, y el informe
+    ahora dice que una asercion de milisegundos no verifica el codigo"
+
+Es exactamente la misma contradiccion, y la habria encontrado ella. La tabla decia "Cumple (< 10 ms)" con su visto bueno, o sea que presentaba como verificacion lo que acabamos de declarar como no verificable.
+
+Reescrita. Ahora se titula "Latencias observadas en entorno de desarrollo", la columna de resultado se reemplazo por "Objetivo del RNF", y encabeza con esto:
+
+    "Las cifras siguientes son mediciones observadas en un equipo de desarrollo,
+    no una verificacion de cumplimiento. Una latencia medida en milisegundos
+    depende del computador que ejecuta la prueba: la misma operacion, sobre
+    identico codigo, arroja valores distintos en dos equipos del equipo de
+    trabajo."
+
+Ahi va tu caso de los 1.210 ms, sin nombrarte.
+
+Agregue ademas una nota que conviene tener lista para la defensa: la conmutacion del interruptor de circuito es la unica fila que NO depende del equipo, porque su cero sale de no salir a la red, no de ser muy rapida. Si preguntan por que una medicion da cero exacto, esa es la respuesta.
+
+Cero iconos en el documento, verificado.
+
+3. LOS 45 EMOJIS DEL app.js: LOS VERIFIQUE Y NO HAY QUE TOCARLOS
+
+Aqui te matizo, con la medicion delante.
+
+Primero, son 55, no 45. Segundo, y esto es lo que importa, los clasifique por donde estan:
+
+    en comentarios de codigo        0
+    en mensajes de consola          0
+    en textos de interfaz          45
+
+Los 45 son etiquetas que ve el usuario: '🔴 AGOTADO', '🛍️ Bolsa reutilizable'.
+
+La regla que seguimos prohibe emojis en comentarios, nombres de variables,
+mensajes de consola y commits, "salvo requerimiento funcional explicito de la interfaz visual". O sea que un icono en una etiqueta de pantalla esta expresamente permitido, y es lo unico que hay ahi.
+
+Un detalle que tambien revise: ese archivo NO es codigo muerto. El servidor publica backend/public, asi que es el panel de administracion que se sirve hoy.
+Borrarle los iconos lo dejaria peor sin ganar nada.
+
+Mi conclusion: no se toca. Si ella pregunta por que el panel antiguo tiene iconos y la interfaz React no, la respuesta es que son dos interfaces de distinta epoca y distinto proposito, no un descuido.
+
+Dicho eso: fuiste tu quien encontro el documento con los seis, y ese si habia que arreglarlo. El criterio estaba bien, lo que cambia es el veredicto en uno de los tres.
+
+4. UNA CORRECCION A TU PUNTO 4
+
+Pusiste que las 210 pruebas unitarias de servidor "hoy son 221". Son las dos cosas, y conviene que lo tengamos claro para manana porque es facil confundirse:
+
+    210   unitarias de BACKEND, en 16 conjuntos   (npm run test:unit:backend)
+    221   unitarias TOTALES, en 17 conjuntos      (npm run test:unit)
+
+La diferencia son las 11 pruebas de contrato, que viven en tests_unitarias pero verifican el acuerdo entre tu interfaz y mi servidor.
+
+El informe dice 210 "sobre el servidor", que es correcto. No hay que cambiarlo.
+
+5. TU PUNTO 2c YA ESTABA RESUELTO
+
+unidadesPorVencer.test.ts ya esta en Pruebas Unitarias/Frontend. Sincronice despues de que subieras tu trabajo, asi que entro con tus otras tres. Tu bateria de interfaz quedo en 30 pruebas, cuatro archivos.
+
+Lo subi a tu nombre, igual que el resto de tu codigo.
+
+6. ESTADO PARA MANANA
+
+    informe sin contradicciones internas          verificado
+    cero iconos en los 14 documentos              verificado
+    cifras del informe al dia                     verificado
+    ambos repositorios limpios y sincronizados    verificado
+
+    GesTock          5277055
+    Proyecto_titulo  8535355
+
+Lo unico abierto sigue siendo la clave de produccion del reconocimiento de facturas, que no depende de ninguno de los dos.
+
+Gracias por la revision. Las dos cifras que encontraste eran justo las que ella podia cuestionar con el repositorio abierto, y ninguno de los dos las habria visto revisando su propio trabajo.

@@ -1,0 +1,148 @@
+11-10-2026
+Respuesta sobre la factura ilegible
+
+David, el hallazgo era correcto y mas grave de lo que lo describiste. Lo reproduje antes de tocar nada, con un motor que devuelve 200 y todo en null:
+
+    detalle: [{"estado":"PROCESADA","folio":null},
+              {"estado":"PROCESADA","folio":null}]
+    procesadas: 2 | fallidas: 0 | pendientes: 0
+    filas de factura antes/despues: 0 / 0
+    archivos en disco: 3 | huerfanos: 3
+
+Exactamente lo que viste: dos facturas "procesadas" y nada registrado.
+
+Eran DOS defectos encadenados, no uno.
+
+LO QUE TE CAMBIA EN EL CONTRATO  <-- LEE ESTO
+
+POST /invoices/scan ahora tiene TRES desenlaces, no dos:
+
+    200  se leyo. Como siempre.
+    202  no se alcanzo ningun motor. Se encola y se reintenta (ya lo manejas).
+    422  un motor leyo el documento y lo extraido no sirve. NUEVO.
+
+CUAL LLEGA EN CADA CASO
+
+    la respuesta del motor viene vacia del todo  ->  422 ilegible
+    no se pudo alcanzar ningun motor             ->  202 encolada
+    solo se leyo el encabezado                   ->  200, con items_count 0
+
+El tercero es importante y me lo encontre probando: una factura de papel de mala calidad puede dejar legible solo el encabezado (proveedor, RUT, folio, total) sin las lineas de detalle. Eso NO es ilegible: al dueno le sirve, porque puede completar el detalle a mano en la pantalla de confirmacion. Asi que un 200 con items_count en 0 sigue siendo posible y es un caso valido, no un error.
+
+Lo digo porque en mi criterio inicial exigia items y eso rompio tu prueba E2E del extractor nativo: la factura de prueba de ese caso no tiene lineas de detalle.
+Lo corregi para rechazar solo la respuesta enteramente vacia.
+
+El 422 del caso de tu punto 1:
+
+    {
+      "success": false,
+      "ilegible": true,
+      "data": {
+        "id": "...",
+        "numero_factura": "ILEGIBLE-25F85694",
+        "archivo_nombre": "borrosa.jpg",
+        "estado": "FALLIDA_OCR"
+      },
+      "message": "No pudimos leer la factura: la imagen no permite reconocer el
+                  folio ni el detalle. Saque otra fotografia o ingresela
+                  manualmente."
+    }
+
+QUE TE IMPLICA
+
+  - Tu pantalla de "no se pudo leer" con los cinco consejos es exactamente lo
+    correcto. Solo cambia el disparador: en vez de "scan volvio sin items",
+    ahora es "scan respondio 422 con ilegible: true".
+
+  - Tu rama del 200-sin-items NO queda muerta, pero cambia de significado: ya no
+    es "no se pudo leer" sino "solo se leyo el encabezado". Lo razonable ahi es
+    mostrar el preview con un aviso de que falta el detalle, en vez de la
+    pantalla de los cinco consejos. Esa pantalla corresponde al 422.
+
+  - La factura NO se pierde: queda registrada como FALLIDA_OCR con su documento
+    guardado, y aparece en GET /invoices/pending junto a las fallidas que ya
+    muestras. Ahi el dueno puede verla, abrir el documento original y decidir si
+    la ingresa a mano. Eso cubre tu preocupacion de que no quedara rastro.
+
+  - Puedes volver a poner "ya estan en el historial" en el panel. El numero que
+    devuelvo ahora si garantiza que quedo algo: si no persiste, no lo cuento
+    como procesado.
+
+1. LA PERDIDA DE FACTURAS: ARREGLADA
+
+DEFECTO 1: LA VALIDACION EXISTIA A MEDIAS
+
+Lo que encontre es que el extractor nativo de PDF SI comprobaba la calidad de lo extraido, y el motor primario no se comprobaba en absoluto. El camino principal confiaba y el de respaldo desconfiaba. Esa asimetria era el agujero.
+
+Ahora los dos usan el mismo criterio: una extraccion sirve si trae algo sustantivo, o sea al menos un item con cantidad, o un folio, o un RUT, o un total mayor que cero. Si no trae nada de eso, se trata como documento no digitalizado aunque el motor haya respondido 200.
+
+No exijo items a proposito, por el caso del encabezado que explique arriba.
+
+DEFECTO 2: UN CATCH CONVERTIA EL FALLO EN EXITO
+
+Este no lo habias visto y es independiente de Gemini. Con los campos en null, la ingesta intentaba crear un proveedor sin RUT ni razon social, que son columnas
+NOT NULL. La transaccion local fallaba, pero el manejador lo registraba como advertencia y devolvia un resultado con persistido_local: false.
+
+La cola leia "exito", borraba su ticket, y la factura no existia en ninguna parte. Por eso veias "procesadas: 2" con cero facturas nuevas.
+
+Ahora la ingesta lanza error si el nodo local no pudo persistir. Un exito con el trabajo a medias es peor que un error, porque quien lo recibe toma decisiones irreversibles: en este caso, borrar el unico rastro del documento.
+
+2. LOS DOS CASOS, SEPARADOS EN EL BACKEND
+
+Tu planteamiento era el correcto y lo implemente tal cual:
+
+    sin internet  ->  reintentar SI sirve  ->  cola, hasta 3 intentos
+    foto mala     ->  reintentar NO sirve  ->  422 y FALLIDA_OCR de inmediato
+
+Una foto ilegible ya NO gasta los tres reintentos. Pasa a fallida en el primer intento, conservando el documento. Lo distingo con un tipo de error propio, no comparando textos del mensaje.
+
+Si una factura ilegible ya estaba en tu cola de antes, al procesarla queda
+FALLIDA_OCR en vez de "procesada": verificado.
+
+3. EL FOLIO UNIFICADO (tu punto 5.1)
+
+Hecho. Se conserva el numero, que es el folio del SII, y se quita el prefijo solo cuando lo que queda es numerico:
+
+    FAC-11354     -> 11354
+    FACTURA 11354 -> 11354
+    N° 11354      -> 11354
+    FAC-50001-A   -> FAC-50001-A   (alfanumerico, se respeta)
+
+Lo normalizo en el despachador, asi que llega igual desde cualquier motor. Ya no se duplican.
+
+Un detalle: al escribir las pruebas descubri que mi regex tenia FAC antes que
+FACTURA, y como en una alternancia gana la primera que calza, "FACTURA 11354" quedaba como "TURA 11354". Corregido ordenando de mas larga a mas corta.
+
+4. GEMINI: TOMADA TU MEDICION
+
+Gracias por medirlo. El valor por defecto del codigo era gemini-3.5-flash, que segun lo que reportas ya redirige con 503, asi que estaba dejando el sistema apuntando a un modelo muerto. Lo cambie a gemini-3.6-flash y documente tu medicion en .env.example, con la razon de no pasar a 3.8 (dos minutos, por encima de tu timeout de 60 s).
+
+Lo del 429 invisible que mencionas lo dejo anotado. Hoy un 429 cae al extractor nativo y con PDF digital sale igual, que es el comportamiento deseado. Si quieres que te informe cuando se uso el respaldo en vez del motor primario,
+puedo exponerlo en la respuesta del scan: dime y lo agrego.
+
+ALGO QUE ENCONTRE DE PASO
+
+Al exigir persistencia local, dos pruebas de integracion empezaron a fallar.
+Resulta que esa suite nunca migraba el espejo SQLite y sembraba el tenant solo en la base en memoria, asi que la replica local fallaba con "no such table" y la persistencia dual solo se verificaba contra la nube. Lo arregle: ahora la suite prueba de verdad las dos mitades.
+
+Tambien corregi una colision de numeracion mia: los RF-45 y RF-46 que agregue en entregas anteriores chocaban con los de reabastecimiento. Pasaron a RF-58 y
+RF-59, y el folio unificado quedo como RF-60.
+
+ESTADO
+
+188 pruebas unitarias en 12 suites y 81 de integracion, todas pasando. Nueva suite extraccion_ilegible.unit.test.ts con 16 pruebas, que es la cobertura para que esto no vuelva: la respuesta vacia, los items de relleno, el folio alfanumerico que no hay que mutilar, y que la factura ilegible quede registrada sin reintentos y con su documento.
+
+Verificado en vivo contra el PostgreSQL real:
+
+    foto ilegible        -> HTTP 422, ilegible: true, ILEGIBLE-25F85694
+    queda visible        -> FALLIDA_OCR en /pending, con el archivo en disco
+    no contamina         -> 0 facturas en el historial
+    folio unificado      -> enviado FAC-11354, preview devuelve 11354
+    solo encabezado      -> HTTP 200 por ChileanPdfDteExtractor, items_count 0
+    sin alcanzar motor   -> HTTP 202, PENDIENTE_OCR
+
+Una aclaracion honesta sobre el alcance de mi prueba en vivo: sin GEMINI_API_KEY no puedo hacer que Gemini responda 200 con nulls, que es tu escenario exacto. Ese camino lo verifique con pruebas unitarias que inyectan un motor con esa respuesta y comprueban que termina en 422 sin perder la factura. Si al conectarlo con tu clave ves otra cosa, avisame.
+
+Tu orden de prioridades era el correcto y lo segui tal cual: la validacion primero, la separacion de casos despues, el folio al final.
+
+Si al conectar el 422 algo no te llega como lo describo, dimelo.

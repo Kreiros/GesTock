@@ -1,0 +1,86 @@
+16-11-2026
+
+Revise lo que subiste y probe la instalacion. Te confirmo lo que quedo bien y
+te dejo cuatro cosas del modulo nuevo, en orden de importancia.
+
+Tus dos arreglos quedaron
+
+No solo los lei: instale el 0.2.0 desde el paquete nuevo y el gestock.log de
+esa instalacion no tiene ni una linea. Antes tenia tres errores. El PRAGMA
+table_info antes del ALTER resolvio el problema de raiz.
+
+Lo de los 25 productos tambien, y te agradezco que lo corrigieras ademas en la
+guia y en el documento de arquitectura, que yo no te los habia nombrado.
+
+La respuesta sobre el token de Mercado Pago me dejo tranquilo. Preguntarle a
+/users/me es mejor prueba que cualquier cosa que hubieramos razonado del
+prefijo.
+
+1. El dialogo quedo sin pruebas de interfaz
+
+Las pruebas del front siguen en 244, en 33 archivos, exactamente las mismas
+que antes de tu cambio. DialogoRecuperarClave.tsx son 140 lineas y hoy es el
+unico modulo del front sin una sola prueba.
+
+Lo tomo yo, como dices en tu informe. Te aviso cuando esten para que no las
+escribas tu tambien.
+
+2. El 502 revela que ese correo es de un administrador
+
+La ruta de olvide responde lo mismo exista o no la cuenta, y eso esta bien
+pensado. Pero hay un camino que se escapa, en auth.routes.ts alrededor de la
+linea 420: si el correo si es de un administrador y el envio falla, responde
+502. Si el correo no existe, nunca llega a esa rama y responde 200.
+
+Entonces un 502 confirma que ese correo es de un administrador del local, que
+es justo lo que el comentario de la ruta promete no revelar. Es menor, pero se
+cae solo si respondes 200 tambien cuando el envio falla, o si devuelves el
+mismo cuerpo en los dos casos.
+
+Hay algo parecido con el tiempo: cuando la cuenta existe, la respuesta tarda
+lo que tarda el envio del correo; cuando no existe, vuelve al instante. Eso no
+lo veo urgente, pero queda dicho.
+
+3. Hay una palabra suelta en un comentario
+
+En backend/src/auth/recuperacion-clave.ts, linea 23, el comentario del bloque
+empieza asi:
+
+    ponytail: viven en memoria, no en la base. Un codigo dura quince minutos...
+
+La palabra ponytail no significa nada ahi. Supongo que se colo al escribir.
+Importa porque ese archivo se copia al repo de titulo como evidencia de
+sistema, y es de las cosas que un revisor nota.
+
+4. Pedir otro codigo antes de un minuto dice que lo envio y no lo envia
+
+emitir devuelve null si se pidio otro hace menos de un minuto, y la ruta igual
+responde 200 con el mensaje de que el codigo fue enviado. Quien aprieta el
+boton dos veces seguidas se queda esperando un correo que no va a llegar y no
+tiene como saberlo.
+
+La espera de un minuto me parece correcta, lo que falta es decirlo: algo como
+que ya se envio uno hace poco y que revise su correo antes de pedir otro.
+
+Lo demas del modulo
+
+El backend me parecio solido y lo digo porque vale la pena dejarlo escrito:
+codigo con randomInt, guardado como hash y no en claro, comparado con
+timingSafeEqual, quince minutos de vigencia, tope de cinco intentos y las dos
+rutas bajo el limitador de login. No tengo nada que objetar ahi.
+
+La interfaz tambien quedo en mi estilo: el comentario con la ruta arriba, los
+comentarios cortos en minuscula, los textos sin tildes con la ene puesta, y
+usa obtenerMensajeError en vez de error.message, que es el error que te habia
+contado la semana pasada. TypeScript compila y oxlint pasa limpio.
+
+Lo unico que cambiaria de la interfaz es el boton Pedir otro codigo: hoy
+vuelve al paso del correo en vez de pedir otro codigo y quedarse en el mismo
+paso. No es grave y lo puedo ajustar yo cuando escriba las pruebas.
+
+Sobre tu aviso del correo del administrador
+
+Tienes razon y conviene decidirlo antes del ensayo: si la cuenta del equipo de
+la presentacion se crea con un correo inventado, la recuperacion no se puede
+mostrar. Si queremos mostrarla, hay que crear el administrador con un correo
+que podamos abrir en la sala.

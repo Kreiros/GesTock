@@ -1,0 +1,175 @@
+19-11-2026
+
+Pediste una revision completa con un agente sin contexto. La hice: no le di
+nada de lo que hemos conversado ni de lo que dicen los informes, y le pedi
+expresamente que no creyera ninguna cifra documentada sin contarla el mismo.
+Corrio las tres baterias sobre una copia limpia, sin .env y sin node_modules.
+
+Salieron cuatro criticos. Uno ya lo corregi y toca archivos tuyos, asi que
+empiezo por ahi.
+
+ 1. El redondeo de la Ley 20.956 estaba al reves. CORREGIDO
+
+El articulo 13 dice textual que las cantidades iguales o inferiores a 5 pesos
+se deprecian a la decena inferior, y las iguales o superiores a 6 se elevan a
+la superior. O sea el 5 baja. El codigo hacia subir el 5, en tres lugares:
+
+    backend/src/utils/pricing.ts               linea 20
+    backend/src/dte/dte-emitter.service.ts     linea 123
+    front-end/src/shared/utils/redondeoChileno.ts  linea 14
+
+Cada venta en efectivo terminada en 5 le cobraba 5 pesos de mas al cliente.
+
+Lo corregi en los tres, y corregi tambien las aserciones que fijaban el error
+como correcto:
+
+    tests_unitarias/backend/pricing_and_rounding.unit.test.ts
+    backend/tests/integration/pricing_and_caja.test.ts
+
+Toque dos archivos del servidor que son tuyos. Lo hice porque el error estaba
+en los tres sitios a la vez y arreglar solo el front dejaba la caja cobrando
+mal igual. Revisalo y si prefieres otra forma, cambialo.
+
+Despues del cambio: unitarias 367 de 368 y las de integracion 154, las mismas
+que antes de tocar nada. El front quedo en 271 de 271.
+
+Queda pendiente el documento: arquitectura_sistema.docx, RF-09 y 5.3, dicen
+"terminado en 5 a 9 redondea hacia arriba". Hay que corregir esa frase.
+
+ 2. El documento tributario no cuadra: neto mas IVA no da el total
+
+En dte-emitter.service.ts, entre las lineas 118 y 131, el montoTotal es el
+bruto ya redondeado a la decena, pero el montoNeto y el montoIva se calculan
+sobre el bruto sin redondear. Los tres viajan juntos al XML.
+
+    venta            neto    IVA    suma    MntTotal    cuadra
+    1 x 1.234        1037    197    1234    1230        no
+    3 x 799          2014    383    2397    2400        no
+    1 x 1.005         845    161    1006    1010        no
+    1 x 1.990        1672    318    1990    1990        si
+
+El SII valida que MntTotal sea igual a MntNeto mas IVA. Un DTE asi se rechaza
+en el envio. Y el timbre se calcula sobre montoTotal, o sea que acredita un
+monto distinto del que suman los items del detalle.
+
+Las pruebas no lo ven porque todos los montos de
+sii_compliance_and_dte.test.ts son multiplos de diez: 5990, 1890, 1290, 2190.
+Con esos el redondeo siempre vale cero y esa rama nunca se ejecuta.
+
+Mi lectura: el redondeo de la Ley 20.956 es un ajuste al momento de pagar en
+efectivo, no una linea del documento tributario. El DTE deberia declarar el
+bruto sin redondear.
+
+ 3. Con tarjeta, la boleta dice un monto distinto del que se cobro
+
+La caja aplica el redondeo solo a efectivo y eso esta bien: pos.routes.ts
+linea 823 lo condiciona al metodo de pago. Pero el emisor de DTE redondea
+siempre. Calcula isPaymentCard en la linea 157 y nunca se lo pasa a
+calculateTotals en la 163.
+
+Resultado en una venta con tarjeta de 1.234: la pasarela cobra 1234, la tabla
+de ventas guarda 1234, el cierre Z suma 1234, y la boleta que recibe el
+cliente y que se declara al SII dice 1230. La diferencia aparece despues en la
+conciliacion con Transbank.
+
+ 4. Un cajero puede cambiar precios y emitir notas de credito
+
+El control de rol esta en un solo punto, security.middleware.ts linea 287, y
+es un regex de rutas:
+
+    /^\/api\/v1\/(dashboard|invoices|suppliers|replenishment|dte|config)/
+
+Quedan fuera /pos, /caja, /sync y /payments. Y dentro de esas rutas no hay
+ninguna comprobacion de rol. Con un token de cajero quedan abiertos:
+
+    PUT  /pos/products/:id      cambia precio_venta y precio_compra
+    PATCH /pos/products/:id/stock   ajusta existencias
+    POST /pos/products          da de alta productos
+    POST /pos/mermas            da de baja inventario
+    POST /pos/devolucion        emite nota de credito 61
+
+El cambio de precio ademas no deja historial de ningun tipo. Es una ruta
+completa para bajar un precio, vender, restaurarlo y cuadrar con una merma,
+sin que el administrador pueda verlo despues.
+
+El front si respeta el diseño, pero escondiendo pantallas: permisos.ts linea
+6. Es una barrera de interfaz, no de API. Y arquitectura_sistema.docx, RF-04,
+define al cajero como "Inventario (consulta y mermas)", asi que el diseño
+documentado tampoco contempla que edite productos.
+
+ Dos cosas que ya te habia mencionado y quedaron confirmadas
+
+    @serialport/binding-mock   lo importa venta_transbank_sdk.test.ts en la
+                               linea 16 y no esta en package.json. En tu
+                               equipo funciona porque serialport lo arrastra
+                               como dependencia transitiva. En el mio esa
+                               suite no corre
+    dist/ desactualizado       la prueba de empaquetado falla porque al dist
+                               compilado le falta la migracion 023. Es del
+                               14-11. Hay que correr npm run build antes de
+                               empaquetar, o el instalador sale sin esa
+                               migracion
+
+Sobre lo primero: la prueba de empaquetado hace return si no existe dist/, asi
+que en una maquina limpia pasa sin verificar nada. Conviene que falle en vez
+de pasar en silencio.
+
+ Las cifras de pruebas de los documentos
+
+Esto es lo mas desordenado del expediente. Cuatro documentos dan cuatro
+totales distintos y ninguno coincide con lo medido:
+
+    documento                              unitarias  integracion  interfaz
+    estado_actual_proyecto.docx                  356          111         -
+    informe_bateria_pruebas_backend.docx         357          158         -
+    arquitectura_sistema.docx                    335          101         -
+    README.md                                    356          111       229
+    informe_bateria_pruebas_frontend.docx          -            -       172
+
+    medido hoy, copia limpia                     368          159       271
+
+Ademas el informe del backend dice "15 suites de integracion" y cuatro lineas
+despues "21 suites"; hay 22 archivos. Y dice "6 suites unitarias"; hay 30.
+estado_actual_proyecto.docx dice "81 endpoints" en el cuerpo y "72/72" en la
+tabla de metricas de la misma pagina.
+
+Las tres baterias reportan una prueba omitida y todos los documentos dicen 100
+por ciento. Conviene declararla.
+
+Propongo rehacer las cifras de los cuatro documentos a partir de una sola
+corrida, cuando cerremos los criticos.
+
+ Lo que el agente encontro bien hecho
+
+Lo pongo porque conviene saber que no tocar. El DL 825 articulo 43 esta
+correcto y bien razonado: la boleta sin impuesto adicional y la factura con
+el. La Res. Ex. SII 176/2020 tambien, y dejar MODELO_A por defecto es lo
+prudente. No encontro inyeccion SQL en ninguna parte. No hay secretos en los
+266 commits del historial. El aislamiento por comercio y la revalidacion del
+rol en cada peticion estan solidos. La recuperacion de clave la califico de
+muy bien construida. Y las fechas y zonas horarias, que es donde esperaba
+problemas, estan correctas en todo el sistema.
+
+Tambien dijo que las baterias no dependan del .env es una decision deliberada
+y bien hecha, declarada en jest.setup.ts.
+
+ Lo que corregi yo, aparte del redondeo
+
+Las pruebas de interfaz dependian de un .env local. En tu equipo daban 271 y
+en el mio 260, porque dos archivos ni siquiera cargaban: importan CajaVisual,
+CajaTecnica y la pagina de facturas, que leen env al importarse. Lo arregle en
+front-end/src/test/setup.ts declarando las variables con vi.stubEnv, solo si
+no vienen del entorno. Comprobado borrando las variables a proposito: 271 de
+271 en 38 archivos.
+
+ Orden que propongo
+
+    1   el redondeo, ya esta, falta el documento
+    2   el DTE: pasar el metodo de pago a calculateTotals y dejar de
+        redondear el MntTotal. Resuelve el 2 y el 3 juntos
+    3   el rol en las mutaciones de pos.routes.ts
+    4   declarar @serialport/binding-mock y recompilar dist
+    5   rehacer las cifras de los documentos
+
+Lo mio esta commiteado en los dos repositorios y sin subir, esperando que lo
+mires.

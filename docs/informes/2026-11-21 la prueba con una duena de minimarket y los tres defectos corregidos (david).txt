@@ -1,0 +1,94 @@
+21-11-2026 La prueba con una duena de minimarket, y los tres defectos
+corregidos
+
+Hicimos la prueba con usuarios. La participante es duena de un negocio, 36-50,
+con experiencia en caja. Vio los dos modos. Hizo las once tareas y las logro
+todas, ninguna se rindio. Facilidad 7 de 7. A si la usaria dijo "si,
+definitivamente", y a que esperaba y no paso, "nada, fue mas de lo que
+esperaba".
+
+Eso esta bien, pero lo que sirve son las diez cosas que salieron. Las revise
+una por una contra el codigo antes de escribir esto, porque dos no eran lo que
+parecian.
+
+ Lo que ya existia
+
+    categorias     su queja numero uno, y la repitio en "lo mas molesto": que
+                   no se podia crear una categoria nueva. El campo si la
+                   aceptaba, es un Autocomplete con freeSolo. Lo que no se veia
+                   era que se podia escribir una que no estuviera en la lista
+    aviso al       pidio que el cajero pueda avisarle al administrador que
+    administrador  queda poco de algo, o que la aplicacion avise sola. Lo
+                   segundo ya existe: redactarAvisoReposicion le manda al dueno
+                   que pedirle a cada proveedor. No llega porque el SMTP no
+                   esta configurado, lo vi en el registro del servidor. Lo que
+                   no existe es que el cajero mande el aviso el mismo
+
+ Los tres que corregi
+
+Estan commiteados en los dos repositorios y sin subir. Son de mi parte.
+
+    el login del   entraba a Configuracion. RutaProtegida guarda la pantalla
+    cajero         que quedo abierta para volver a ella despues de pedir la
+                   clave, pero esa pantalla es de la sesion anterior: el cajero
+                   aterrizaba donde habia estado el administrador. Ahora solo
+                   el administrador vuelve a donde iba. La regla quedo en
+                   permisos.ts, con las otras de rol
+    el efectivo    se podia cobrar sin anotar con cuanto paga el cliente. Esto
+    sin monto      lo encontro ella sola, en la tarea 8. El monto vivia dentro
+                   de la calculadora de vuelto, en las dos cajas, y el boton de
+                   cobrar no lo veia: la venta se cerraba sin saber que entro a
+                   la gaveta. El monto paso al carrito y el boton lo pide
+                   cuando el medio de pago es efectivo. No se borra al cambiar
+                   el ticket: si el total sube, vuelve a pedir lo que falta
+    la categoria   la lista ahora ofrece crear la que se esta escribiendo, y el
+                   campo dice que se puede
+
+Ninguna prueba tocaba el boton de cobrar, que es por donde paso el segundo. La
+nueva hace una venta en efectivo en los dos modos. Sin el candado fallan ocho
+de sus doce comprobaciones, y las cuatro que quedan son las que comprueban que
+cobrar sigue funcionando.
+
+    interfaz    324 en 42 archivos, antes 288 en 40. Tipos y lint sin errores
+
+ Lo que queda, y creo que es tuyo
+
+    credito y      que el medio de pago separe credito de debito, y que salga
+    debito         asi en la venta. Hoy solo hay TRANSBANK. Necesita el campo
+                   en el servidor para que viaje a la venta
+    editar el      pidio poder corregir un cierre de caja si se equivoco al
+    cierre         contar, y que solo lo pueda hacer el administrador. Busque y
+                   no existe nada parecido
+    devolucion     pregunto que pasa cuando la venta fue con tarjeta: ella
+    con tarjeta    devuelve el efectivo o transfiere, pero eso no queda
+                   reflejado. Hoy la devolucion no distingue como se devolvio
+
+ Lo que queda de mi parte
+
+    guia rapida    pidio un apartado o un boton de ayuda. No hay nada salvo
+    o ayuda        algunos tooltips en las pantallas de caja
+    el ticket      esto lo vi yo, no ella: en el modo visual no se ve bien lo
+    del modo       que lleva el cliente. La imagen queda chica a la derecha y
+    visual         no hay cantidad a la vista. Lo voy a dejar como el tecnico
+                   en estructura pero mas grande y con las fotos
+
+ La venta por kilo
+
+Esto es lo mas importante que salio y no lo voy a hacer antes de la defensa.
+Pregunto como se vende el pan, que va por kilo: si son 560 gramos, a cuanto
+sale. Busque en todo el sistema y no existe nada: ni unidad de venta, ni
+precio por kilo, ni cantidad con decimales en el cobro. Para un almacen que
+vende pan, fruta y fiambre no es un detalle.
+
+Toca la base, el producto, el cobro y el detalle del documento. Lo unico que
+ya esta a favor es que el documento acepta cantidad con seis decimales, de tu
+cambio de la 1.0.4.
+
+Propongo declararlo como limitacion y dejarlo en el backlog. A seis dias de la
+defensa, tocar el cobro y la boleta es la forma de romper lo que recien
+terminamos de verificar. Y en la defensa queda bien dicho: la prueba con una
+duena de almacen nos mostro que falta la venta por peso, esta en el backlog.
+Eso demuestra que la prueba sirvio para algo.
+
+Tu decides si lo ves distinto, pero si lo tomas, que sea tu parte y con
+tiempo.

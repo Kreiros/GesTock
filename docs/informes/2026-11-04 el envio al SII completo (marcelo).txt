@@ -1,0 +1,228 @@
+================================================================================
+GesTock - El envio al SII completo, y los tres documentos tuyos que hay que
+actualizar
+================================================================================
+
+Fecha: 04-11-2026
+De: Marcelo (backend)
+Para: David (frontend)
+
+David,
+
+Terminé el envío al SII: el sobre ahora se separa por tipo de documento y el
+transporte está escrito. Te dejo primero lo que cambia para tu pantalla, después
+el tema de los folios -que es la pregunta de fondo para la defensa- y al final
+los cambios concretos que necesitan tus tres documentos.
+
+
+================================================================================
+1. LO QUE CAMBIA EN EL CONTRATO DEL BOTON
+================================================================================
+
+El contrato que te pasé ayer sigue válido, con una sola adición: la respuesta
+del envío trae ahora un arreglo `sobres`, porque **una sola operación puede
+producir dos sobres**.
+
+POR QUE DOS. El SII recibe las boletas electrónicas (39 y 41) en un sobre
+`EnvioBOLETA` y el resto de los documentos -facturas, notas de crédito, guías-
+en uno `EnvioDTE`. Son dos formatos distintos y el sobre que los mezcla es un
+envío rechazado. Esto me lo encontré revisando lo que había escrito el día
+anterior: el sobre se armaba en formato EnvioDTE para todo.
+
+POST /api/v1/dte/envio  ->
+
+    {
+      "enviado": false,
+      "mensaje": "Los sobres EnvioDTE (1) y EnvioBOLETA (1) quedaron preparados
+                  y firmados, pero no se enviaron: certificado digital del
+                  emisor, folios caf autorizados, transporte hacia el sii.",
+      "documentos": 2,
+      "sobres": [
+        { "envio_id": "346fd01a-...", "tipo_sobre": "EnvioDTE",
+          "documentos": 1, "enviado": false },
+        { "envio_id": "a406ccd7-...", "tipo_sobre": "EnvioBOLETA",
+          "documentos": 1, "enviado": false }
+      ],
+      "faltantes": [ ... ]
+    }
+
+Para la pantalla: ofrece una descarga por cada entrada de `sobres`, usando su
+`envio_id`, y nombra el archivo con su `tipo_sobre`. Cuando el envío ocurra de
+verdad, cada entrada trae su propio `track_id`, y puede pasar que uno viaje y el
+otro no: el fallo de un sobre no cancela al otro, igual que en la
+sincronización. Si eso ocurre, el mensaje lo dice ("El SII recibió 1 de 2
+sobres").
+
+Probado en vivo, con dos ventas seguidas:
+
+    venta BOLETA  -> documento tipo 39 folio 8
+    venta FACTURA -> documento tipo 33 folio 7
+    sobre EnvioDTE    con 1 documento
+    sobre EnvioBOLETA con 1 documento
+
+EL TRANSPORTE YA ESTA ESCRITO. Los tres pasos que exige el servicio -pedir la
+semilla, firmarla con el certificado para cambiarla por un token, y subir el
+sobre con ese token- están implementados, eligiendo maullin.sii.cl o
+palena.sii.cl según el ambiente configurado. Lo que está probado es que sin
+certificado el transporte se declara no disponible y no intenta nada, que
+cargarlo lo habilita, y que cada fallo devuelve los documentos a la cola con su
+motivo.
+
+Lo que NO está probado, y lo digo con todas sus letras: el recorrido completo
+contra el SII. No hay cómo probarlo sin un certificado real. Está escrito así en
+el código y en el DAS, no vaya a ser que en la defensa alguien lo dé por
+verificado.
+
+
+================================================================================
+2. LOS FOLIOS CAF: QUE SE PUEDE HACER PARA LA PRESENTACION
+================================================================================
+
+La pregunta de fondo es si podemos llegar a la defensa enviando de verdad. El
+orden de las gestiones es este, y ninguna depende del código:
+
+  1. CERTIFICADO DIGITAL. Se compra a una certificadora autorizada por el SII
+     (e-certchile, Acepta y otras), a nombre del contribuyente o su
+     representante legal. Las guías de proveedores hablan de del orden de
+     $15.000 a $30.000 al año para persona natural, pero hay que confirmarlo
+     directo con ellos. Es condición de todo lo demás.
+
+  2. HABILITARSE EN EL AMBIENTE DE CERTIFICACION y pedir ahí folios de prueba.
+     Esto es lo importante para nosotros: con folios de certificación el envío
+     se puede ejercitar de punta a punta contra Maullín, que es el ambiente de
+     pruebas del SII, sin estar aún autorizados para producción.
+
+  3. SET DE PRUEBAS Y AUTORIZACION. Es el proceso formal de homologación.
+
+  4. FOLIOS DE PRODUCCION, uno por tipo de documento.
+
+Para la defensa yo propongo lo siguiente, y es decisión de los dos:
+
+OPCION A - LLEGAR A ENVIAR DE VERDAD CONTRA MAULLIN. Comprar el certificado
+(paso 1) y pedir folios de certificación (paso 2). Con eso mostramos el envío
+real, con identificador de seguimiento del SII en pantalla. Tiene costo y un
+trámite de días; si lo hacemos, hay que empezarlo esta semana.
+
+OPCION B - PRESENTAR LO QUE HAY, DECLARADO. El sistema emite, firma, arma los
+sobres y deja todo listo; la pantalla muestra qué falta para enviar y permite
+descargar el sobre para subirlo a mano en el portal. Cero costo y cero riesgo,
+y es defendible: la limitación es administrativa, no de diseño, y está escrita
+en el DAS. Lo que NO haría nunca es simular una respuesta del SII para la demo:
+es exactamente el tipo de cosa que venimos sacando del proyecto.
+
+Mi recomendación: B como base -porque no depende de nadie- y A solo si el
+certificado se consigue antes del 20. Decide Marcelo con el profe si vale el
+gasto.
+
+UN DETALLE QUE CONVIENE SABER: los documentos emitidos hoy llevan folios
+provisionales y no se van a poder enviar nunca, ni siquiera con certificado.
+Para la demo da lo mismo, porque son datos de prueba, pero si alguien pregunta,
+la respuesta correcta es que habría que reemitirlos con folios autorizados.
+
+
+================================================================================
+3. LOS TRES DOCUMENTOS TUYOS: QUE HAY QUE CAMBIAR EN CADA UNO
+================================================================================
+
+El DAS se movió dos veces desde que bajaste los 23 requisitos, así que tus
+documentos quedaron citando una versión que ya no es. Te dejo los cambios
+exactos.
+
+--------------------------------------------------------------------------------
+LISTA DE REQUISITOS PRIORIZADA (PRODUCT BACKLOG)
+--------------------------------------------------------------------------------
+
+1. LA CITA DE LA VERSION. Donde dice "Documento de Arquitectura de Software,
+   versión 2.2, sección 2", debe decir **versión 2.5**. La ficha del DAS tiene
+   ahora una fila "Cambios respecto de la 2.4" que explica qué se movió.
+
+2. UNA FILA NUEVA: RF-61. Es el único requisito que se agregó.
+
+   ID: RF-61
+   Épica: Facturación Electrónica DTE & Cumplimiento SII
+   Prioridad: Alta
+   Historia de usuario: Como dueño del local quiero enviar al SII los
+   documentos que el sistema emitió, y saber qué me falta cuando no se puede,
+   para cumplir con el servicio sin depender de que alguien lo recuerde.
+   Regla de negocio: GET /api/v1/dte/envio/pendientes informa los documentos no
+   enviados y los requisitos que faltan; POST /api/v1/dte/envio arma el sobre
+   -EnvioBOLETA para boletas, EnvioDTE para el resto- y lo sube cuando hay con
+   qué; GET /api/v1/dte/envio/:id/sobre lo entrega para carga manual en el
+   portal del SII.
+   Criterio de aceptación: con el certificado y los folios ausentes, la
+   operación responde enviado: false, deja el sobre firmado y disponible, y
+   ningún documento cambia de estado. Con transporte disponible, el documento
+   queda ENVIADO_SII con su identificador de seguimiento.
+   Estado: Construido (el envío efectivo queda sujeto al certificado digital,
+   declarado como ajuste de alcance).
+
+3. EL CONTEO. Tus 56 filas pasan a 57, y los 60 identificadores a 61.
+
+4. RF-29 Y RF-30, SI LOS TIENES COMO CONSTRUIDOS, hay que matizarlos igual que
+   hiciste con los otros tres: la configuración tributaria del emisor está, la
+   carga del certificado X.509 no; la importación del CAF está, pero los folios
+   en uso son provisionales mientras no se cargue uno del portal.
+
+--------------------------------------------------------------------------------
+PLAN DE ITERACION (SPRINT BACKLOG)
+--------------------------------------------------------------------------------
+
+1. TAREAS NUEVAS DE LA ITERACION 4, todas terminadas y verificadas:
+
+   - Aviso de reposición: nombrar aparte el producto sin proveedor en lugar de
+     atribuirlo a un proveedor inventado. HECHO.
+   - Perímetro de autenticación activado en servidor e interfaz, verificado de
+     extremo a extremo (401 sin token, 403 por rol, vistas por rol). HECHO.
+   - Reconstrucción del espejo .docx del DAS desde su fuente. HECHO.
+   - Envío de documentos al SII: cola, sobre firmado por tipo de documento y
+     transporte. HECHO, con el envío efectivo sujeto al certificado.
+
+2. LA CITA DE LA VERSION del DAS, igual que en el backlog: 2.5.
+
+3. SI TIENES UNA TABLA DE ESTADO con cifras de pruebas, los números de hoy son:
+   268 unitarias de backend en 19 suites, 279 unitarias totales en 20, 87 de
+   integración en 16 contra PostgreSQL real, 366 consolidadas en Jest, 117 de
+   extremo a extremo, y 72 endpoints con cobertura 72 de 72.
+
+4. LA ITERACION 5 convendría que incluya, de mi lado, el empaquetado en
+   Electron y -si decidimos la opción A- la gestión del certificado y los
+   folios de certificación, que es trámite y no desarrollo.
+
+--------------------------------------------------------------------------------
+EVALUACION DE ITERACION (RETROSPECTIVAS)
+--------------------------------------------------------------------------------
+
+Aquí NO hay que tocar nada de lo ya escrito: las cifras fechadas se quedan como
+están, por lo mismo que defendiste el 112 de 117.
+
+Lo que falta es la retrospectiva de la cuarta iteración, que se escribe al
+cerrar el 12-11. Mi parte te la mandé en el documento anterior; agrégale estos
+dos hallazgos, que son de esta semana:
+
+   - El módulo tributario emitía sus documentos con un CAF que el sistema se
+     generaba solo y cuyo registro decía "certified": no hay nada certificado
+     por el SII ahí. Ahora el rango queda marcado como provisional y los
+     documentos emitidos con él se declaran no enviables.
+   - Al encender el perímetro de autenticación, 62 pruebas unitarias y 4 de
+     integración empezaron a fallar, porque el resultado de la batería dependía
+     del archivo de configuración de cada equipo. Se fijó en el arranque de las
+     dos baterías.
+
+
+================================================================================
+4. VERIFICACION DE HOY
+================================================================================
+
+    Unitarias backend          268 en 19 suites        100%
+    Unitarias totales          279 en 20 suites        100%
+    Integracion                 87 en 16 suites        100%  (PostgreSQL REAL)
+    Jest consolidadas          366                     100%
+    Endpoints                   72, cobertura 72 de 72
+    Migraciones                 001-019
+    tsc --noEmit               limpio
+
+La suite del envío pasó de 9 a 13 pruebas: se agregaron la separación de las
+boletas y las facturas en sobres distintos, la clasificación por tipo, y las dos
+del transporte.
+
+Marcelo

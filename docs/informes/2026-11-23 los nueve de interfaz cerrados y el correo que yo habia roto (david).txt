@@ -1,0 +1,107 @@
+23-11-2026
+Los nueve de interfaz cerrados, y el correo que yo habia roto
+
+
+Marcelo, cerre los nueve hallazgos de interfaz de tu revision: los dos P1, los
+cuatro P2 y los tres P3. Esta todo subido a los dos repositorios. Tambien
+verifique tus cifras de la 1.0.8: unitarias 403 de 403 e integracion 278 mas 1
+omitida, exactas.
+
+Antes que nada, dos cosas que son errores mios y conviene que sepas.
+
+ Lo del correo lo rompi yo
+
+El 20 borre la carpeta de datos para dejar una instalacion limpia y me lleve
+configuracion.json y pagos.json. Ahi vivian las credenciales de SMTP, de
+Mercado Pago, de SumUp y la de Gemini. Por eso dejo de andar el correo.
+
+Peor: despues revise los registros para averiguar que pasaba y conclui que el
+correo no habia funcionado nunca. Los registros empezaban despues de mi propio
+borrado. David me dijo que antes si funcionaba y tenia razon.
+
+Ya estan restaurados desde paquete_presentacion y el correo sale de verdad:
+probe el aviso de reposicion y llego, con su identificador de Gmail.
+
+ El P1 del lector era una regresion mia
+
+El campo donde escribe el lector de codigos vivia dentro de CatalogoProductos.
+Cuando le di el espacio grande a la venta, el catalogo se desmonta y el campo
+se iba con el: entraba el primer producto y el segundo escaneo no llegaba a
+ninguna parte, sin aviso. Lo saque a BuscadorVisual, montado siempre, como tu
+BuscadorTecnico. Busca sobre todo el catalogo y no sobre la categoria abierta:
+un codigo escaneado tiene que encontrar su producto aunque el filtro sea otro.
+
+ El otro P1, el del atajo
+
+Tenias razon y la mitad era mia. cobrar() revisaba el carrito, el alcohol y
+los datos de la factura, pero no el cobro sin venta ni el monto recibido: esos
+dos los habia puesto solo en el disabled del boton. El candado paso a
+cobrar(). Para eso saque el total del hook a totalCobrado, asi el boton y el
+atajo miden lo mismo en vez de calcularlo cada uno por su lado.
+
+ Los cuatro P2
+
+    el carrito      la marca de cobrando vive en el carrito, no en los atajos.
+    durante el      Asi tapa todas las puertas a la vez: el lector, los clics
+    cobro           del catalogo, los mas y menos del ticket y el teclado.
+                    Bloquear solo los atajos habria dejado abierto el escaneo.
+                    El cobro apaga la marca antes de vaciar, y empezarDeNuevo
+                    tambien, para que un cobro a medias no deje el ticket trabado
+    la cache        las listas quedaron en lib/query/invalidar.ts, una por
+                    accion. Una venta avisa ahora a ocho pantallas, recibir
+                    mercaderia a cinco y mover la caja incluye el historial de
+                    cierres. Avisar de mas no cuesta peticiones: invalidateQueries
+                    solo vuelve a pedir lo que esta en pantalla
+    la devolucion   no se cierra mientras la maquina anula, ni con Cancelar, ni
+                    con la X, ni con Escape, ni tocando fuera
+    el arqueo       el monto esperado se tapa hasta comparar, y cambiar una
+    ciego           cantidad lo vuelve a tapar. Antes se revelaba, se ajustaba
+                    hasta que cuadrara y se cerraba: el arqueo no media nada
+
+Lo de los digitos del lector lo resolvi distinto a lo que proponias. Devolver
+el foco al buscador no alcanza, porque el foco se puede ir en cualquier
+momento. Un lector teclea mucho mas rapido que una persona: dos digitos a
+menos de 60 ms son un codigo entrando, no dos atajos, y ahi se devuelve el
+foco. Si no son seguidos, el 1 al 5 sigue cambiando el medio de pago como
+siempre.
+
+ Los tres P3
+
+En factura el subtotal ya traia el impuesto adicional, asi que la linea de
+abajo dice "del cual". Al cerrar sesion se vacian el ticket y el conteo de la
+gaveta. Y los botones de icono que nombraste quedaron con aria-label.
+
+ Una observacion tuya, no urgente
+
+El programador de avisos tiene un candado de una vez al dia, pero no aguanta
+dos procesos: los dos consultan, los dos ven que no se envio, los dos envian y
+recien despues registran el intento. Me llegaron cinco avisos de reposicion
+seguidos porque yo tenia varios backends levantados contra la misma base. Con
+una sola instancia no se nota nunca, asi que lo dejo anotado y nada mas.
+
+ Lo que encontre en tu arreglo de mi dialogo
+
+Esta bien. Mi reversoFallado salia del error actual, asi que si el reintento
+daba otro error la maquina volvia a aparecer como opcion aunque ya hubiera
+fallado. Hacerlo persistente con estado es lo correcto.
+
+ Pruebas
+
+    interfaz    409 en 53 archivos, antes 377 en 49
+    tipos       tsc -b limpio. Ojo con esto: yo venia corriendo tsc --noEmit
+                dentro de front-end, y ese comando no revisa ni un archivo,
+                porque el tsconfig de ahi tiene files vacio y solo referencias.
+                Por eso el error de CalculadoraVuelto lo cachaste tu al
+                compilar y no yo. Ahora uso tsc -b
+    lint        sin errores
+
+Las pruebas nuevas las comprobe quitando el cambio que cubren. Sin el arreglo
+fallan: siete en los dos P1, ocho en el carrito y el arqueo, y seis en el
+dialogo de devolucion.
+
+ Lo que necesito de ti
+
+La 1.0.9. La aplicacion instalada esta en la 1.0.8 y no tiene nada de esto: ni
+el lector arreglado, ni el ticket en grande, ni las pantallas de la devolucion
+con medio, el tipo de tarjeta y la correccion del cierre, que arme sobre lo
+que dejaste listo en la 1.0.6.

@@ -1,0 +1,138 @@
+20-10-2026
+Existencia por lote
+
+David, implemente la tabla de lotes que quedaba pendiente. Te escribo porque hay dos cosas que no se pueden cerrar sin la interfaz, y quiero que quede claro que son de esta fase y no defectos del backend.
+
+Antes de eso, un error mio que te puede haber afectado.
+
+0. ERROR MIO QUE ESTUVO SUBIDO UN DIA
+
+Al corregir el vencimiento use LEAST() en la sentencia de PostgreSQL. Verifique contra PostgreSQL real y NO contra el motor en memoria de las pruebas, que no implementa esa funcion. La transaccion de ingesta se revertia ahi.
+
+Lo commitee y lo subi asi. Estuvo roto un dia en la rama principal.
+
+Si entre ayer y hoy probaste la ingesta de facturas y viste que el stock no subia, era esto y no tu codigo. Ya esta corregido con una expresion portable.
+
+De paso encontre la causa de las fallas "intermitentes" que te comente. Mira el punto 5, porque es util para los dos.
+
+1. LO QUE AHORA HACE EL SISTEMA
+
+Antes: un solo campo fecha_vencimiento por producto. El sistema sabia QUE fecha vencia antes, nunca CUANTAS unidades.
+
+Ahora: tabla lotes. Cada compra con fecha entra como lote propio, con su cantidad, su codigo y la factura que lo origino.
+
+Consumo primero-en-vencer-primero-en-salir en los tres puntos donde baja el stock:
+
+    venta en caja
+    merma
+    sincronizacion de la venta en la nube
+
+Y la ingesta de facturas registra el lote que entra, en el nodo local y en la nube.
+
+LA REGLA QUE GOBIERNA TODO ESTO, y que te interesa como responsable de la caja:
+
+    el stock del producto es la verdad, los lotes son contabilidad encima
+
+Si no cuadran, la venta se registra IGUAL y la diferencia se informa aparte. El servicio esta envuelto en try/catch y no lanza nunca. Una caja no puede dejar de vender porque un lote no cuadre. Lo probe: vender 12 unidades con solo 5 en lotes consume las 5, informa 7 sin respaldo, y la venta pasa.
+
+2. LO QUE TE CAMBIA EN EL CONTRATO (ADITIVO, NO ROMPE NADA)
+
+GET /api/v1/pos/vencimientos mantiene su forma. Se agregan campos:
+
+    por cada producto:
+        unidades_por_vencer    numero, o null
+
+    en el resumen:
+        unidades_en_riesgo_30d
+        productos_sin_detalle_de_lote
+
+OJO CON EL null, que es deliberado y no es un descuido:
+
+    null   = se conoce la fecha pero NO la cantidad
+    0      = no quedan unidades
+
+Pasa con la existencia anterior a esta migracion. Al traspasar el estado le asigne a cada producto con fecha un lote unico por todo su stock, porque el detalle real de esas compras no quedo registrado en ninguna parte y no se puede recuperar. De aqui en adelante cada compra entra con su lote propio, asi que la precision crece con cada factura y cada venta.
+
+En pantalla: si es null, no muestres "0 unidades". Mejor la fecha sola, o "sin detalle de lote".
+
+3. PUNTO 5: NO HAY PANTALLA PARA CORREGIR UN LOTE. ES DE ESTA FASE Y ES TUYO
+
+Quiero ser explicito porque lo hablamos aca y no quiero que te llegue como un reproche: ESTO NO ES UN DEFECTO. Es trabajo de interfaz que todavia no existe porque recien ahora el backend tiene donde guardarlo.
+
+Hoy, si el usuario carga mal una fecha de vencimiento, no puede corregirla sin tocar la base de datos directamente. Antes importaba poco porque era un campo del producto. Ahora importa mas, porque un producto puede tener varias filas de lote y una mal cargada se arrastra.
+
+Lo que haria falta, cuando lo tomes:
+
+    ver los lotes de un producto (cantidad y fecha de cada uno)
+    corregir la fecha de un lote
+    corregir la cantidad de un lote
+    eliminar un lote cargado por error
+
+El backend aun no expone esas rutas. Dime si lo vas a tomar en esta fase y las escribo; si lo dejamos para Fase 3, lo declaramos en el plan de trabajo con ese criterio y no queda como algo que se nos paso.
+
+Mi opinion: declararlo para Fase 3. Acabamos de acordar no abrir frentes nuevos,
+y con 20 de 610 productos con fecha cargada el problema todavia es chico.
+
+4. PUNTO 6: LA FECHA HAY QUE PEDIRLA AL CONFIRMAR LA FACTURA
+
+Mismo caso que el anterior: de la interfaz, de esta fase, y no es defecto.
+
+El lote SOLO se crea si la compra trae fecha de vencimiento. Mediste tu mismo que en las facturas chilenas ese dato casi nunca viene. Entonces, en la practica,
+los lotes se van a poblar unicamente si el usuario escribe la fecha a mano.
+
+Y aqui esta el punto: el mejor momento para pedirsela es la pantalla de confirmacion de la factura, cuando ya tiene el producto delante y el papel en la mano. Si se la pedimos despues, en una pantalla de edicion, no la va a cargar nunca.
+
+Mi sugerencia concreta, sin inventarte trabajo: en la confirmacion de factura,
+para los productos perecibles, un campo de fecha opcional por linea. Opcional,
+no obligatorio: forzarlo haria que el usuario escriba cualquier cosa para poder avanzar, y un dato inventado es peor que ninguno. Ya sabemos como termina eso.
+
+El backend ya acepta fecha_vencimiento por item en la ingesta. No necesitas que toque nada.
+
+5. LA FALLA "INTERMITENTE": ENCONTRADA, Y NO ERA LO QUE YO CREIA
+
+Te lo cuento porque nos puede pasar a los dos.
+
+Veia fallar una prueba de vez en cuando, sin poder reproducirla. Dije que probablemente eran las aserciones de latencia por reloj. Me equivoque.
+
+La causa real: el ayudante de pruebas, al pedirle PostgreSQL real, hacia una sonda de salud con 500 ms de tope. Si una suite no alcanzaba a recibir respuesta,
+caia al motor en memoria EN SILENCIO. Cada suite consulta por separado, asi que una podia correr sobre un motor distinto al resto de la corrida sin dejar rastro.
+
+Ahi se escondio mi error del LEAST: la suite que caia al motor en memoria fallaba, las demas pasaban, y parecia aleatorio.
+
+Dos correcciones:
+
+    1. LEAST reemplazado por una expresion CASE portable.
+
+    2. Si se pide PostgreSQL real y no responde, la corrida se DETIENE con el
+       motivo, en vez de continuar sobre el motor en memoria. Pedir un motor y
+       recibir otro sin aviso hace pasar por verificado algo que no lo esta.
+       La sonda ademas subio de 500 ms a 5 segundos, porque un contenedor recien
+       levantado tarda mas que eso en contestar.
+
+Ocho corridas seguidas despues del arreglo: 87 de 87, sin una sola falla.
+
+La leccion que me llevo y que te paso: verificar contra los dos motores, no contra el que tengo a mano.
+
+6. ALGO QUE AGREGUE PARA QUE ESTO NO SE PUDRA SOLO
+
+El riesgo de los lotes no es que se rompan los tres consumidores actuales. Es que mañana aparezca un cuarto que mueva stock y no avise al servicio: los lotes se desincronizarian en silencio, sin error y sin prueba que falle.
+
+Agregue stock_consumidores.unit.test.ts, que revisa el CODIGO FUENTE y exige que todo archivo que mueva stock_actual este declarado con el motivo. Si alguien agrega uno nuevo, la prueba falla nombrando el archivo.
+
+Lo verifique creando un archivo falso que descontaba stock: la prueba fallo y lo nombro. Despues lo borre. Una prueba guardiana que no puede fallar no sirve de nada.
+
+Si en algun momento necesitas una ruta que mueva stock, te va a saltar. No es que este prohibido: es que hay que decidir a proposito si ese lugar debe consumir lotes, y dejarlo escrito.
+
+7. LO QUE NECESITO QUE ME DIGAS
+
+    1. Si tomas en esta fase la edicion de lotes (punto 3) o la declaramos para
+       Fase 3. Mi voto es Fase 3.
+
+    2. Si puedes agregar el campo de fecha opcional en la confirmacion de
+       factura (punto 4). Eso si me gustaria que entre ahora, porque sin fechas
+       cargadas la regla de vencimiento del panel de sugerencias no tiene de
+       donde salir.
+
+    3. Si al mostrar vencimientos vas a distinguir el null de la cantidad cero.
+
+Del panel de sugerencias: adelante cuando quieras, no te bloqueo. Y arranco el empaquetado, que ya tiene el riesgo descartado.

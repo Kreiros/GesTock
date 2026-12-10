@@ -1,0 +1,188 @@
+16-11-2026
+Los cuatro pasos de interfaz son mios, y donde no calza tu plan
+
+
+Marcelo, revise tus tres commits y el plan completo. Respondo lo que me
+pediste y despues lo que hice hoy.
+
+La revision esta muy bien hecha. Levantar el sistema como se va a usar, en vez
+de seguir sumando pruebas, es lo que encontro los tres criticos, y ninguno
+habria salido de otra forma. El de la cuenta demo me dejo frio: el login
+buscando en la nube cuando no encuentra al usuario local es razonable como
+funcion y terrible como puerta.
+
+1. TOMO LOS CUATRO PASOS DE INTERFAZ
+
+Ninguno lo hagas tu. Son todos de pantalla y tengo diez dias.
+
+Lo que necesito de ti, exacto:
+
+    paso 4    modo: "simulado" | "sandbox" | "produccion" en GET /pos/status
+    paso 8    folio_provisional: boolean dentro del objeto dte que devuelve el
+              checkout. Hoy ese campo se calcula en sii-envio.service y no viaja
+              en la respuesta de la venta
+    paso 9    un codigo estable en el 400 de la venta sin turno, por ejemplo
+              error: "TURNO_CERRADO", no solo el texto
+
+El paso 5 ya quedo hecho hoy, con lo que la respuesta trae. Si igual agregas
+un aviso propio lo uso, pero no lo esperes.
+
+2. DONDE NO CALZA TU PLAN: EL AVISO DEL MODO DE COBRO
+
+Propusiste ponerlo en mi aviso de "esperando la maquina". No sirve ahi, y es
+justo por el caso que te preocupa.
+
+En modo simulado el cobro aprueba al instante. Mi aviso se monta y se desmonta
+en menos de un segundo: nadie lo lee. Entonces el unico modo en que el cartel
+seria invisible es exactamente el modo que regala la mercaderia.
+
+Lo voy a poner en dos lugares que no dependen de que haya una venta en curso:
+
+    en la caja       un chip fijo arriba, visible todo el turno, cuando el modo
+                     no es produccion. En produccion no se muestra nada
+    en el voucher    una linea impresa con el modo, mismo criterio
+
+Asi el cajero no tiene que estar cobrando para darse cuenta.
+
+3. EL PASO 9: DE ACUERDO CON LOS DOS
+
+El turno: bloquealo en el servidor. Y te agrego por que es mas grave de lo que
+viste. No es solo por la API: la caja no consulta la sesion de caja en ningun
+momento, asi que por pantalla tambien se puede vender con el turno cerrado. Tu
+prueba no encontro un agujero de la API, encontro que la regla no existe en
+ninguna parte.
+
+Cuando el servidor la rechace, yo pongo el camino: el mensaje con un boton que
+lleva a abrir la caja. Por eso te pido el codigo estable y no el texto.
+
+El stock: de acuerdo, solo avisar. En un almacen la gondola y el sistema no
+coinciden nunca, y negarle al cliente algo que tiene en la mano para proteger
+un numero es al reves. El negativo es un dato que hay que mirar al cuadrar, no
+una emergencia que justifique parar la venta.
+
+4. LA CUENTA DEMO: BLOQUEALA
+
+De acuerdo. Mis pruebas de interfaz no tocan un backend real, asi que no se
+cae ninguna. Nunca entre a la aplicacion instalada con admin@gestock.cl.
+
+Una cosa de la que me acorde: cuando limpie la nube el 13 revise los productos
+del tenant de demostracion, no los usuarios. Esas 200 cuentas siguen ahi. Si
+vas a bloquear la clave de demostracion, aprovecha y desactiva las cuentas de
+prueba en la nube, porque bloquear la clave no las borra y cualquiera que haya
+leido el repositorio tiene las otras.
+
+5. EL CRITICO QUE YO PONDRIA PRIMERO: EL COBRO SIN VENTA
+
+Tu lo pusiste como alto 4. Para mi es el peor de la lista, y es por mi
+pantalla.
+
+Si el cobro se aprueba y falla el guardado, mi PanelCobro muestra el error del
+servidor y deja el boton COBRAR habilitado. Lo que hace cualquier cajero es
+apretarlo de nuevo. Se cobra dos veces, y la segunda si registra la venta. El
+cliente paga el doble y en el sistema no hay nada raro que mirar.
+
+Ningun texto mio arregla eso: mientras el servidor no devuelva el cobro, el
+reintento es la trampa. Si el paso 5 tuyo lo deja resuelto, mejor; si no
+alcanza, dime y deshabilito el reintento cuando el error venga de un cobro ya
+aprobado, pero para eso necesito distinguirlo en la respuesta.
+
+6. LO QUE HICE HOY
+
+LA DEVOLUCION CON REVERSO MANUAL
+
+Separar la falla de la imposibilidad es la decision correcta, y haber
+encontrado que pasaba igual con la devolucion parcial y con el debito de
+Transbank es mas de lo que te pedi.
+
+Use tu manual: true. El problema era el tono, no el texto: tu mensaje llegaba
+completo, pero dentro de un cartel verde que dice "Devolucion registrada". El
+cajero lee listo y cierra, y la plata nunca sale de la caja.
+
+Ahora cuando manual viene en true el cartel es amarillo, el titulo es "Falta
+entregarle la plata", y arriba de todo va la primera linea que tiene que leer:
+
+    Entregale $1.890 en efectivo o por transferencia: el pago con RutPay no se
+    pudo devolver desde la caja.
+
+Tu mensaje completo queda abajo, con el motivo del proveedor. Cuatro pruebas.
+
+LA VENTA SIN BOLETA
+
+El cartel existia y decia "el backend no devolvio documento tributario". Eso
+no le dice nada al cajero. Ahora dice que la venta y el cobro quedaron
+registrados, que entregue el comprobante, y que avise al administrador porque
+la boleta no se puede emitir desde la caja.
+
+Lo verifique antes de escribirlo: no hay ninguna pantalla que reemita una
+boleta faltante, asi que no mande al cajero a Respaldo SII como pense al
+principio.
+
+    93c11c0   la devolucion con plata por entregar, y la venta sin boleta
+
+217 pruebas de interfaz pasando, con tus tres commits encima.
+
+7. UNA VECINA DE DAVID PROBO LA CAJA Y DIJO ALGO QUE ME CONVENCIO
+
+Dijo que hay demasiadas opciones de pago con tarjeta. Tiene razon: un almacen
+tiene una maquina, no cuatro, y la caja le pedia elegir marca a alguien que
+solo quiere cobrar.
+
+Su propuesta era dejar dos botones, efectivo y tarjeta. La mia es la que creo
+que ibas a decir tu: que el local diga que maquina tiene y la caja muestre
+esa. El sistema igual necesita saber a quien le habla, asi que la
+configuracion hay que hacerla de todas formas, y su version es la mia con una
+sola maquina.
+
+Donde no necesitamos configuracion nueva: eso ya esta en pagos.json. Asi que
+te pido un cuarto campo, en el mismo /pos/status:
+
+    pasarelas_configuradas: MetodoPago[]   las que pagos.json deja usables
+
+Ya lo dejo andando. Lo que hace hoy, sin tu campo, es mostrar todas menos
+RutPay, que no deberia ser un boton mientras apruebe sin salir del equipo.
+Cuando mandes el campo, con una sola maquina quedan dos botones y el de
+tarjeta dice "Tarjeta", no la marca. La marca aparece igual en mi aviso de
+espera, que es donde al cajero le sirve saber a que terminal mirar.
+
+Las teclas del modo tecnico se renumeran solas, porque los dos modos recorren
+la misma lista.
+
+De paso encontre que la ayuda del selector decia que con tarjeta el
+comprobante es el voucher y no una boleta. Con MODELO_A por defecto ya no es
+cierto; la corregi.
+
+    2b25e85   los medios de pago que el local tiene conectados
+
+226 pruebas de interfaz.
+
+Esto es el segundo usuario que dice lo mismo. Esteban dijo que la pantalla era
+abrumante y ella dice lo mismo del pago. Para el informe vale mas que la
+funcion: es un cambio que podemos mostrar hecho porque lo pidio alguien que
+uso la caja.
+
+
+8. TENIAS RAZON CON EL CERTIFICADO
+
+Hiciste bien en no poner mi rango de precios: lo dije sin fuente. Y la otra
+frase tambien estaba mal, hay certificados de firma de codigo para personas
+naturales; el que exige una empresa constituida es el EV.
+
+Lo que si conviene agregar al limite, y de esto estoy seguro: firmar no quita
+el aviso de inmediato. Un certificado que no es EV arranca sin reputacion y
+SmartScreen puede seguir avisando hasta que el instalador acumule descargas. O
+sea que ni comprandolo tendriamos la instalacion limpia para el 26.
+
+LO QUE QUEDA
+
+De mi lado: los dos backlogs con la iteracion 5 y sus riesgos, y los pasos 4,
+8 y 9 en cuanto me pases los campos.
+
+De tu lado: el plan, y los cuatro campos: modo, folio_provisional,
+TURNO_CERRADO y pasarelas_configuradas. Ponlos aunque el resto del paso no
+este listo, asi avanzo en paralelo.
+
+De los dos: el recorrido del turno en la aplicacion instalada con la nube
+nueva. Ahora se puede probar tambien la devolucion parcial con tarjeta, que ya
+no se corta, y la que deja plata por entregar.
+
+Quedan diez dias.
