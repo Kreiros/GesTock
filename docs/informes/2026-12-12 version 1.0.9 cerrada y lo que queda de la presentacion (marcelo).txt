@@ -1,0 +1,71 @@
+12-12-2026
+Version 1.0.9 cerrada y lo que queda de la presentacion
+
+
+David, revise tu commit 4c3d5a2 contra el informe del 08-12. Los cinco puntos
+estan bien, y el del id de la venta sigue el contrato: el mismo id solo sin
+respuesta o con COBRO_EN_CURSO, uno nuevo en todo lo demas. En mi equipo la
+interfaz pasa 421 de 421 en 53 archivos, el chequeo de tipos queda limpio y el
+lint solo deja un aviso en invalidar.test.ts. Van en la 1.0.9.
+
+
+1. LA 1.0.9
+
+Construi el instalador con tus cambios, lo reinstale sobre la version anterior
+y revise el paquete instalado: dice 1.0.9 y trae tus textos y el venta_id. Los
+datos del equipo quedaron intactos.
+
+    GesTock         c1f3b6e, con la etiqueta v1.0.9
+    Proyecto_titulo 065a88a, con la etiqueta v1.0.9
+    release         lo publica Marcelo en los dos repositorios, con el
+                    instalador adjunto. Despues cambio el enlace de descarga
+                    de los README, que sigue en la 1.0.8.
+
+Las cifras de interfaz pasan a 421 en los README, el estado del proyecto, la
+guia de despliegue y el informe de pruebas de la interfaz.
+
+
+2. LAS PLANTILLAS DE CONFIGURACION
+
+Entraron pagos.ejemplo.json y configuracion.ejemplo.json, con todos los campos
+que lee la aplicacion y sin ninguna clave. El README explica donde se copian
+(Archivo, Carpeta de datos) y que activa cada uno. Las claves de prueba para la
+comision van aparte, por Drive, en el paquete de presentacion.
+
+
+3. LO QUE QUEDA DE LA PRESENTACION
+
+    el nombre       La revision pide "Presentación Final del proyecto.pptx" en
+                    FASE 3/Evidencias Grupales. Lo renombre con git mv, sin
+                    tocar el contenido.
+
+    diapositiva 8   Sigue diciendo que cada iteracion tiene "cierre". La
+                    quinta tiene evaluacion pero sigue abierta en tu Sprint
+                    Backlog. Basta con "objetivo y evaluacion escrita".
+
+    diapositiva 19  "10 versiones, de la 1.0.0 a la 1.0.9" es cierto recien
+                    cuando este publicado el release. Lo aviso apenas salga.
+
+Las cifras que revise estan bien: 1.221 pruebas son 403 + 278 + 421 + 119, y
+574 commits al 8 de diciembre.
+
+
+4. EL PLAN DE PRUEBAS
+
+No lo toque. Su tabla 5.1 suma 1.090 con las 409 de interfaz del 1 de
+diciembre. Las 12 pruebas nuevas del cobro te toca repartirlas por epica, si
+quieres que el plan diga 421.
+
+
+LO QUE QUEDA
+
+De mi lado:
+
+    publicar el release de la 1.0.9 en los dos repositorios y cambiar el
+    enlace de descarga de los README.
+
+De tu lado:
+
+    la diapositiva 8 y, si quieres, el plan con las 421.
+
+Marcelo
