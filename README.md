@@ -15,7 +15,25 @@ La aplicación de escritorio para Windows se descarga desde las publicaciones de
 1. Ejecute `GesTock-1.0.8-instalador.exe`. Windows muestra un aviso azul porque el instalador no está firmado: elija «Más información» y luego «Ejecutar de todas formas».
 2. En el primer arranque, cree la cuenta de administrador y marque la casilla del catálogo de demostración (25 productos y 5 proveedores).
 
-La aplicación funciona sin configuración adicional: vende, emite boletas con folios provisionales (sin validez ante el SII hasta cargar los folios que autoriza el SII) y cobra con tarjeta en modo simulado. El correo, la lectura de facturas con inteligencia artificial y el ambiente de prueba de las máquinas de pago necesitan los archivos de configuración del local, que se entregan aparte.
+La aplicación funciona sin configuración adicional: vende, emite boletas con folios provisionales (sin validez ante el SII hasta cargar los folios que autoriza el SII) y cobra con tarjeta en modo simulado. El correo, la lectura de facturas con inteligencia artificial y el ambiente de prueba de las máquinas de pago necesitan los archivos de configuración del local, explicados más abajo.
+
+### Configuración opcional: correo, facturas con IA y máquinas de pago
+
+Tres funciones dependen de servicios externos con credenciales propias, que no viajan en el instalador ni en el repositorio. Se activan con dos archivos en la carpeta de datos de la aplicación:
+
+| Archivo | Plantilla | Qué activa |
+| :--- | :--- | :--- |
+| `pagos.json` | [`pagos.ejemplo.json`](./pagos.ejemplo.json) | El cobro en el ambiente de prueba (*sandbox*) o en las máquinas reales de Transbank, Mercado Pago y SumUp |
+| `configuracion.json` | [`configuracion.ejemplo.json`](./configuracion.ejemplo.json) | La lectura de facturas fotografiadas o escaneadas (Google Gemini), el envío de correos y la nube propia |
+
+1. En GesTock, abra el menú **Archivo → Carpeta de datos** (es `%APPDATA%\GesTock\datos`).
+2. Copie ahí la plantilla y quítele `.ejemplo` del nombre: `pagos.json` o `configuracion.json`.
+3. Complete solo los campos que va a usar y guarde. Un campo vacío se ignora.
+4. Cierre GesTock y vuelva a abrirlo: los archivos se leen al iniciar.
+
+Para cobrar en el ambiente de prueba de Mercado Pago, sin dinero real, `pagos.json` lleva `PAGOS_MODO` en `sandbox`, el token de prueba en `MP_ACCESS_TOKEN` y `MP_SANDBOX_RESULTADO` en `processed`. Para el correo de Gmail se usa una contraseña de aplicación, no la de la cuenta. El paso a paso de cada máquina está en la [Guía de Máquinas de Pago](./docs/guia_maquinas_de_pago.docx).
+
+Sin estos archivos la aplicación igual vende, cobra en modo simulado, lee las facturas en PDF digital con su lector local y avisa que el correo no se envió. Las credenciales nunca se suben al repositorio: quien evalúa el proyecto recibe las de prueba por un enlace privado.
 
 ---
 
@@ -50,7 +68,7 @@ La aplicación funciona sin configuración adicional: vende, emite boletas con f
 - **Seguridad y red:** Helmet con CSP, CORS, límite de peticiones por dispositivo (`X-Device-ID`), JWT (`jsonwebtoken`) y Bcrypt (`bcryptjs`).
 - **Servicios externos:** Google Gemini (lectura de facturas), Open Food Facts (fichas de productos) y un servidor SMTP para el correo.
 - **Infraestructura:** Docker y Docker Compose.
-- **Pruebas:** 403 pruebas unitarias en 33 suites (392 del servidor y 11 de contrato de la interfaz), 278 pruebas de integración en 26 suites (25 ejecutadas y 1 omitida, la de migraciones concurrentes, que necesita PostgreSQL real) y 409 pruebas de interfaz en 53 archivos, medidas el 01-12-2026, más 119 comprobaciones de extremo a extremo con 4 omitidas a propósito, medidas el 22-11-2026. Los 7 escenarios de rendimiento con percentiles se midieron el 16-11-2026.
+- **Pruebas:** 403 pruebas unitarias en 33 suites (392 del servidor y 11 de contrato de la interfaz), 278 pruebas de integración en 26 suites (25 ejecutadas y 1 omitida, la de migraciones concurrentes, que necesita PostgreSQL real) medidas el 01-12-2026, y 421 pruebas de interfaz en 53 archivos, medidas el 12-12-2026, más 119 comprobaciones de extremo a extremo con 4 omitidas a propósito, medidas el 22-11-2026. Los 7 escenarios de rendimiento con percentiles se midieron el 16-11-2026.
 
 ---
 
@@ -117,7 +135,7 @@ Reinstalar sobre la instalación existente conserva la carpeta de datos del usua
 ```bash
 npm run test:unit            # 403 pruebas unitarias del servidor y de contrato (33 suites)
 npm test                     # 278 pruebas de integración (26 suites: 25 ejecutadas y 1 omitida sin PostgreSQL real)
-npm --prefix front-end run test   # 409 pruebas de interfaz (Vitest, 53 archivos)
+npm --prefix front-end run test   # 421 pruebas de interfaz (Vitest, 53 archivos)
 npm run test:e2e:frontend    # 119 comprobaciones de extremo a extremo y 4 omitidas, con el servidor levantado
 npm run test:rendimiento     # 7 escenarios con percentiles, con el servidor levantado
 npm run test:coverage:total  # cobertura del servidor
