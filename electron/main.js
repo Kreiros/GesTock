@@ -403,6 +403,23 @@ if (!app.requestSingleInstanceLock()) {
     // esas dos marcas y queda la firma del Chromium que de verdad estamos usando.
     contenido.setUserAgent(contenido.getUserAgent().replace(/ (Electron|GesTock)\/[\d.]+/g, ''));
 
+    // El visor es solo para mirar: se desactiva el clic dentro del sitio, de modo que nadie abra
+    // una ficha ni agregue algo a un carrito desde la caja. El desplazamiento sigue funcionando.
+    contenido.on('dom-ready', () => {
+      contenido
+        .executeJavaScript(
+          `(() => {
+            if (window.__gestockSoloVista) return;
+            window.__gestockSoloVista = true;
+            const frenar = (evento) => { evento.preventDefault(); evento.stopPropagation(); };
+            for (const tipo of ['click', 'auxclick', 'submit', 'contextmenu']) {
+              document.addEventListener(tipo, frenar, true);
+            }
+          })();`
+        )
+        .catch(() => {});
+    });
+
     contenido.setWindowOpenHandler(({ url }) => {
       // El sitio pide abrir ventanas para sus pixeles de medicion -doubleclick, snapchat-, y
       // abrirlas significaba que al usuario de la caja se le abriera el navegador solo, de a dos
